@@ -1,0 +1,66 @@
+"""Tests for Kirchhoff Modified Nodal Analysis (MNA) solver and parasitic line resistance."""
+
+import numpy as np
+import pytest
+
+from memristor_crossbar.selectors import NonLinearSelector, OhmicSelector
+from memristor_crossbar.solver import KirchhoffNodalSolver
+
+
+def test_ideal_zero_parasitic_recovery() -> None:
+    # When R_row = 0 and R_col = 0, KCL mesh must exactly match ideal matrix multiplication
+    m, n = 4, 4
+    g_matrix = np.full((m, n), 1e-4)  # 100 uS
+    v_in = np.array([0.5, 0.2, 0.1, 0.8])
+
+    solver = KirchhoffNodalSolver(r_row=0.0, r_col=0.0, selector=OhmicSelector())
+    solution = solver.solve(g_matrix, v_in)
+
+    # Ideal current = sum_i(G_ij * V_i)
+    ideal_i_out = np.dot(v_in, g_matrix)
+    np.testing.assert_allclose(solution.i_out, ideal_i_out, rtol=1e-5)
+    assert solution.max_wl_ir_drop == 0.0
+    assert solution.max_bl_ir_drop == 0.0
+
+
+def test_parasitic_ir_drop_monotonicity() -> None:
+    # With non-zero wire resistance, wordline voltage must drop as index j increases
+    m, n = 4, 8
+    g_matrix = np.full((m, n), 1e-4)
+    v_in = np.full(m, 1.0)
+
+    solver = KirchhoffNodalSolver(r_row=2.0, r_col=2.0, selector=OhmicSelector())
+    solution = solver.solve(g_matrix, v_in)
+
+    # On row 0, node voltage V_WL(0, j) must strictly decrease along the wordline
+    for j in range(n - 1):
+        assert solution.v_wl[0, j] >= solution.v_wl[0, j + 1]
+
+    # Bitline voltage V_BL(i, j) drops as it approaches sensing ground at bottom (i = m-1)
+    for i in range(m - 1):
+        assert solution.v_bl[i, 0] >= solution.v_bl[i + 1, 0]
+
+    assert solution.max_wl_ir_drop > 0.0
+    assert solution.max_bl_ir_drop > 0.0
+
+
+def test_nonlinear_selector_solver_convergence() -> None:
+    m, n = 4, 4
+    g_matrix = np.full((m, n), 1e-4)
+    v_in = np.array([1.0, 0.5, 0.1, 0.0])
+
+    sel = NonLinearSelector()
+    solver = KirchhoffNodalSolver(r_row=1.0, r_col=1.0, selector=sel)
+    solution = solver.solve(g_matrix, v_in)
+
+    assert solution.iterations >= 1
+    assert solution.i_out.shape == (n,)
+    assert np.all(solution.i_out >= 0.0)
+
+
+def test_invalid_vin_dimension() -> None:
+    g_matrix = np.full((4, 4), 1e-4)
+    v_in = np.array([1.0, 0.5])  # Incorrect dimension
+    solver = KirchhoffNodalSolver()
+    with pytest.raises(ValueError, match="does not match row count"):
+        solver.solve(g_matrix, v_in)

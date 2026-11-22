@@ -1,0 +1,73 @@
+"""Tests for hardware-aware analog Matrix-Vector Multiplication (MVM) engine."""
+
+import numpy as np
+
+from memristor_crossbar.mvm import AnalogMVMEngine, DifferentialMapping
+from memristor_crossbar.solver import KirchhoffNodalSolver
+
+
+def test_differential_weight_mapping() -> None:
+    mapping = DifferentialMapping(g_on=1e-4, g_off=1e-6, w_max=2.0)
+    w_original = np.array([[-1.5, 0.0, 1.2], [0.5, -2.0, 0.0]])
+    g_pos, g_neg = mapping.map_weights(w_original)
+
+    # Check bounds
+    assert np.all(g_pos >= mapping.g_off - 1e-12)
+    assert np.all(g_pos <= mapping.g_on + 1e-12)
+    assert np.all(g_neg >= mapping.g_off - 1e-12)
+    assert np.all(g_neg <= mapping.g_on + 1e-12)
+
+    # Reconstruct
+    w_recon = mapping.reconstruct_weights(g_pos, g_neg)
+    np.testing.assert_allclose(w_recon, w_original, rtol=1e-5)
+
+
+def test_ideal_mvm_precision() -> None:
+    # Ideal crossbar with zero line resistance must have < 0.1% error and correlation > 0.999
+    m, n = 8, 8
+    rng = np.random.default_rng(42)
+    weights = rng.uniform(-1.0, 1.0, size=(m, n))
+    inputs = rng.uniform(0.0, 1.0, size=m)
+
+    solver = KirchhoffNodalSolver(r_row=0.0, r_col=0.0)
+    engine = AnalogMVMEngine(solver=solver, dac_bits=None, adc_bits=None)
+    _y_est, metrics = engine.compute_mvm(weights, inputs)
+
+    assert metrics.relative_error < 1e-3
+    assert metrics.pearson_r > 0.999
+    assert metrics.snr_db > 60.0
+
+
+def test_mvm_quantization_effects() -> None:
+    m, n = 8, 8
+    rng = np.random.default_rng(42)
+    weights = rng.uniform(-1.0, 1.0, size=(m, n))
+    inputs = rng.uniform(0.0, 1.0, size=m)
+
+    # Coarse 3-bit DAC and 4-bit ADC
+    solver = KirchhoffNodalSolver(r_row=0.0, r_col=0.0)
+    engine_coarse = AnalogMVMEngine(solver=solver, dac_bits=3, adc_bits=4)
+    _y_coarse, metrics_coarse = engine_coarse.compute_mvm(weights, inputs)
+
+    # Fine 8-bit DAC and 8-bit ADC
+    engine_fine = AnalogMVMEngine(solver=solver, dac_bits=8, adc_bits=8)
+    _y_fine, metrics_fine = engine_fine.compute_mvm(weights, inputs)
+
+    # Finer quantization must yield lower error and higher SNR
+    assert metrics_fine.relative_error < metrics_coarse.relative_error
+    assert metrics_fine.snr_db > metrics_coarse.snr_db
+
+
+def test_thermal_noise_injection() -> None:
+    m, n = 4, 4
+    weights = np.ones((m, n))
+    inputs = np.ones(m)
+
+    solver = KirchhoffNodalSolver(r_row=0.0, r_col=0.0)
+    engine_noisy = AnalogMVMEngine(solver=solver, enable_noise=True)
+
+    y_1, _ = engine_noisy.compute_mvm(weights, inputs)
+    y_2, _ = engine_noisy.compute_mvm(weights, inputs)
+
+    # Repeated runs with thermal noise must not be bitwise identical
+    assert not np.array_equal(y_1, y_2)

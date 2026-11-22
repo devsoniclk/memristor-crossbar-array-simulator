@@ -1,0 +1,168 @@
+"""Terminal Command Line Interface (CLI) for Memristor Crossbar Array Simulator."""
+
+from __future__ import annotations
+
+import argparse
+import sys
+
+import numpy as np
+from rich.console import Console
+
+from memristor_crossbar.audit import audit_repository
+from memristor_crossbar.devices import LinearIonDriftModel, StanfordPKUModel, VTEAMModel
+from memristor_crossbar.mvm import AnalogMVMEngine
+from memristor_crossbar.selectors import NonLinearSelector, OhmicSelector, TransistorSelector
+from memristor_crossbar.sneak_path import SneakPathAnalyzer
+from memristor_crossbar.solver import KirchhoffNodalSolver
+
+console = Console()
+
+
+def cmd_simulate(args: argparse.Namespace) -> int:
+    """Simulate single memristor pulse train response."""
+    model_name = getattr(args, "model", "vteam").lower()
+    steps = getattr(args, "steps", 50)
+    amplitude = getattr(args, "amplitude", 1.0)
+    dt = getattr(args, "dt", 1e-4)
+
+    t = np.linspace(0, 2 * np.pi, steps)
+    voltages = amplitude * np.sin(t)
+
+    if model_name == "linear":
+        dev = LinearIonDriftModel()
+    elif model_name == "stanford_pku":
+        dev = StanfordPKUModel()
+    else:
+        dev = VTEAMModel()
+
+    _currents, resistances, _states = dev.simulate_pulse_train(voltages, dt=dt)
+    console.print(
+        f"[green]Simulated {model_name.upper()}: R_min={np.min(resistances):.1f} Ω, "
+        f"R_max={np.max(resistances):.1f} Ω across {steps} steps.[/green]"
+    )
+    return 0
+
+
+def cmd_mvm(args: argparse.Namespace) -> int:
+    """Execute analog Matrix-Vector Multiplication on crossbar."""
+    rows = getattr(args, "rows", 8)
+    cols = getattr(args, "cols", 8)
+    r_wire = getattr(args, "r_wire", 1.0)
+    selector_str = getattr(args, "selector", "ohmic").lower()
+    dac_bits = getattr(args, "dac_bits", 8)
+    adc_bits = getattr(args, "adc_bits", 8)
+
+    if selector_str == "nonlinear":
+        sel = NonLinearSelector()
+    elif selector_str == "transistor":
+        sel = TransistorSelector()
+    else:
+        sel = OhmicSelector()
+
+    rng = np.random.default_rng(42)
+    weights = rng.uniform(-1.0, 1.0, size=(rows, cols))
+    inputs = rng.uniform(0.0, 1.0, size=rows)
+
+    solver = KirchhoffNodalSolver(r_row=r_wire, r_col=r_wire, selector=sel)
+    engine = AnalogMVMEngine(
+        solver=solver,
+        dac_bits=dac_bits,
+        adc_bits=adc_bits,
+    )
+
+    _y_est, metrics = engine.compute_mvm(weights, inputs)
+    console.print(
+        f"[green]MVM {rows}x{cols}: Rel Error={metrics.relative_error:.3%}, "
+        f"SNR={metrics.snr_db:.2f} dB, Pearson r={metrics.pearson_r:.4f}[/green]"
+    )
+    return 0
+
+
+def cmd_sneak_paths(args: argparse.Namespace) -> int:
+    """Evaluate sneak-path leakage and read margins."""
+    size = getattr(args, "size", 8)
+    r_wire = getattr(args, "r_wire", 1.0)
+    bias = getattr(args, "bias", "half")
+
+    analyzer = SneakPathAnalyzer(r_row=r_wire, r_col=r_wire)
+    res = analyzer.analyze_crosspoint(
+        m=size,
+        n=size,
+        target_row=0,
+        target_col=0,
+        target_is_hrs=True,
+        bias_scheme=bias,
+    )
+
+    console.print(
+        f"[green]Sneak Path {size}x{size} ({bias} bias): Sneak Ratio={res.sneak_ratio:.3f}, "
+        f"Read Margin={res.read_margin * 1e6:.2f} µA, Readable={res.is_readable}[/green]"
+    )
+    return 0
+
+
+def cmd_audit(args: argparse.Namespace) -> int:
+    """Run autonomous codebase security and integrity audit."""
+    report = audit_repository(".")
+    if report.passed:
+        console.print(
+            f"[green]Audit PASSED ({report.scanned_files} files scanned, 0 issues).[/green]"
+        )
+        return 0
+    else:
+        console.print(
+            f"[red]Audit FAILED: {len(report.syntax_errors)} syntax errors, "
+            f"{len(report.secret_findings)} secret findings.[/red]"
+        )
+        return 1
+
+
+def main() -> None:
+    """CLI argument parser and entry point."""
+    parser = argparse.ArgumentParser(
+        prog="memristor-sim",
+        description="Physics-based memristive switching dynamics, Kirchhoff grid solver, and analog MVM simulator",
+    )
+    subparsers = parser.add_subparsers(dest="command")
+
+    # simulate
+    p_sim = subparsers.add_parser("simulate")
+    p_sim.add_argument("--model", type=str, default="vteam")
+    p_sim.add_argument("--steps", type=int, default=50)
+    p_sim.add_argument("--amplitude", type=float, default=1.0)
+    p_sim.add_argument("--dt", type=float, default=1e-4)
+
+    # mvm
+    p_mvm = subparsers.add_parser("mvm")
+    p_mvm.add_argument("--rows", type=int, default=8)
+    p_mvm.add_argument("--cols", type=int, default=8)
+    p_mvm.add_argument("--r-wire", type=float, default=1.0)
+    p_mvm.add_argument("--selector", type=str, default="ohmic")
+    p_mvm.add_argument("--dac-bits", type=int, default=8)
+    p_mvm.add_argument("--adc-bits", type=int, default=8)
+
+    # sneak-paths
+    p_sneak = subparsers.add_parser("sneak-paths")
+    p_sneak.add_argument("--size", type=int, default=8)
+    p_sneak.add_argument("--r-wire", type=float, default=1.0)
+    p_sneak.add_argument("--bias", type=str, default="half")
+
+    # audit
+    subparsers.add_parser("audit")
+
+    args = parser.parse_args()
+    if args.command == "simulate":
+        sys.exit(cmd_simulate(args))
+    elif args.command == "mvm":
+        sys.exit(cmd_mvm(args))
+    elif args.command == "sneak-paths":
+        sys.exit(cmd_sneak_paths(args))
+    elif args.command == "audit":
+        sys.exit(cmd_audit(args))
+    else:
+        parser.print_help()
+        sys.exit(0)
+
+
+if __name__ == "__main__":
+    main()
