@@ -190,3 +190,9 @@ The repository includes a JSON-RPC 2.0 stdio MCP server for agent orchestration:
 - **Author**: Lakshitha Dananjaya ([`devsoniclk`](https://github.com/devsoniclk))
 - **Co-Author**: OpenBot (`335604065+openbotgit[bot]@users.noreply.github.com`)
 - **License**: [MIT License](LICENSE)
+
+## Tests
+
+```bash
+python3 -m pytest
+```
