@@ -107,3 +107,17 @@ def test_cli_reports_bad_option_values_as_usage_errors(monkeypatch, capsys, argv
 
 def test_cmd_sneak_paths_rejects_unknown_bias() -> None:
     assert cmd_sneak_paths(argparse.Namespace(size=4, r_wire=1.0, bias="quarter")) == 2
+
+
+def test_cli_audit_failure_lists_the_findings(tmp_path, monkeypatch, capsys) -> None:
+    (tmp_path / "broken.py").write_text("def broken(:\n")
+    (tmp_path / "leaky.py").write_text("api_key = '" + "A" * 24 + "'\n")
+    monkeypatch.chdir(tmp_path)
+
+    ret = cmd_audit(argparse.Namespace())
+
+    out = capsys.readouterr().out
+    assert ret == 1
+    assert "broken.py:1:" in out
+    assert "leaky.py: Potential hardcoded token/secret" in out
+    assert "Missing LICENSE file." in out
