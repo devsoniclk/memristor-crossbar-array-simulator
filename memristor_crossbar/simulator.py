@@ -160,6 +160,13 @@ class CrossbarArray:
                 span = max(device.r_off - device.r_on, 1e-12)
                 x_target = np.clip((device.r_off - target_r) / span, 0.0, 1.0)
                 device.state += (x_target - device.state) * 0.6
+            elif isinstance(device, StanfordPKUModel):
+                # A fixed pulse moves the filament gap from one bound to the other in a
+                # single step, so steer the gap toward the target as for the other models.
+                target_r = 1.0 / max(target_conductance, 1e-12)
+                gap_target = device.g_0 * float(np.log(target_r / max(device.r_0, 1e-12)))
+                gap_target = float(np.clip(gap_target, device.gap_min, device.gap_max))
+                device.gap += (gap_target - device.gap) * 0.6
             else:
                 if curr_g < target_conductance:
                     device.step(v_pulse, dt)
