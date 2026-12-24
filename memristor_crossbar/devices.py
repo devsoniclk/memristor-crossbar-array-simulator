@@ -69,6 +69,14 @@ class MemristorDevice(ABC):
         Returns:
             Tuple of (currents, resistances, states).
         """
+        voltages = np.asarray(voltages, dtype=np.float64)
+        if voltages.ndim != 1:
+            raise ValueError(f"voltages must be a 1-D sequence, got shape {voltages.shape}")
+        if not np.all(np.isfinite(voltages)):
+            raise ValueError("voltages must be finite")
+        dt = float(dt)
+        if not (np.isfinite(dt) and dt > 0.0):
+            raise ValueError(f"dt must be a finite time step > 0, got {dt}")
         n_steps = len(voltages)
         currents = np.zeros(n_steps, dtype=np.float64)
         resistances = np.zeros(n_steps, dtype=np.float64)

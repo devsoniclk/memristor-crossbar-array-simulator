@@ -45,6 +45,8 @@ class MemristorCrossbarMCPServer:
             v_arr = 1.2 * np.sin(t)
         else:
             v_arr = np.asarray(voltages, dtype=np.float64)
+            if v_arr.size == 0:
+                return {"error": "voltages must hold at least one value"}
 
         mtype = model_type.lower()
         if mtype == "vteam":
