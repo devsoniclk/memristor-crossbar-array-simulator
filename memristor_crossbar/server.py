@@ -6,6 +6,7 @@ Co-authored-by: OpenBot <335604065+openbotgit[bot]@users.noreply.github.com>
 
 from __future__ import annotations
 
+import inspect
 import json
 import os
 import sys
@@ -175,14 +176,19 @@ class MemristorCrossbarMCPServer:
         if not isinstance(params, dict):
             return _error_response(req_id, -32602, "Invalid params: expected a JSON object")
 
-        if method == "simulate_memristor_dynamics":
-            res = self.simulate_memristor_dynamics(**params)
-        elif method == "solve_crossbar_mvm":
-            res = self.solve_crossbar_mvm(**params)
-        elif method == "analyze_sneak_paths":
-            res = self.analyze_sneak_paths(**params)
-        elif method == "audit_codebase":
-            res = self.audit_codebase(target_path=params.get("target_path"))
+        tools = {
+            "simulate_memristor_dynamics": self.simulate_memristor_dynamics,
+            "solve_crossbar_mvm": self.solve_crossbar_mvm,
+            "analyze_sneak_paths": self.analyze_sneak_paths,
+            "audit_codebase": self.audit_codebase,
+        }
+        if method in tools:
+            tool = tools[method]
+            try:
+                inspect.signature(tool).bind(**params)
+            except TypeError as e:
+                return _error_response(req_id, -32602, f"Invalid params: {e}")
+            res = tool(**params)
         elif method == "tools/list":
             res = {
                 "tools": [
