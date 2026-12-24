@@ -40,6 +40,29 @@ SECRET_PATTERNS = [
 ]
 
 
+# Version control metadata, virtual environments, build output and tool caches.
+# Other dot directories such as .github are part of the project and get scanned.
+SKIPPED_DIRS = frozenset(
+    {
+        ".git",
+        ".hg",
+        ".svn",
+        "venv",
+        ".venv",
+        "__pycache__",
+        "build",
+        "dist",
+        ".eggs",
+        ".tox",
+        ".nox",
+        ".pytest_cache",
+        ".ruff_cache",
+        ".mypy_cache",
+        ".hypothesis",
+    }
+)
+
+
 def audit_repository(target_path: str = ".") -> AuditReport:
     """Execute static syntax check and security scan across the repository."""
     root_dir = os.path.abspath(target_path)
@@ -63,12 +86,7 @@ def audit_repository(target_path: str = ".") -> AuditReport:
         issues.append("Missing LICENSE file.")
 
     for dirpath, dirs, filenames in os.walk(root_dir):
-        dirs[:] = [
-            d
-            for d in dirs
-            if not d.startswith(".")
-            and d not in ("venv", ".venv", "__pycache__", "build", "dist", ".pytest_cache")
-        ]
+        dirs[:] = [d for d in dirs if d not in SKIPPED_DIRS]
         for fname in filenames:
             if fname.endswith(".py"):
                 scanned_count += 1
