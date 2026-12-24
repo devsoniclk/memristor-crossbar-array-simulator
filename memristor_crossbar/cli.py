@@ -31,6 +31,46 @@ SELECTORS = {
     "transistor": TransistorSelector,
 }
 
+BIAS_SCHEMES = ("full", "half", "one_third")
+
+
+def _positive_int(text: str) -> int:
+    """Parse a whole number >= 1 for argparse."""
+    try:
+        value = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"expected a whole number, got {text!r}") from None
+    if value < 1:
+        raise argparse.ArgumentTypeError(f"must be at least 1, got {value}")
+    return value
+
+
+def _finite_float(text: str) -> float:
+    """Parse a finite float for argparse."""
+    try:
+        value = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"expected a number, got {text!r}") from None
+    if not np.isfinite(value):
+        raise argparse.ArgumentTypeError(f"must be finite, got {text!r}")
+    return value
+
+
+def _positive_float(text: str) -> float:
+    """Parse a finite float > 0 for argparse."""
+    value = _finite_float(text)
+    if value <= 0.0:
+        raise argparse.ArgumentTypeError(f"must be greater than 0, got {text!r}")
+    return value
+
+
+def _non_negative_float(text: str) -> float:
+    """Parse a finite float >= 0 for argparse."""
+    value = _finite_float(text)
+    if value < 0.0:
+        raise argparse.ArgumentTypeError(f"must be at least 0, got {text!r}")
+    return value
+
 
 def cmd_simulate(args: argparse.Namespace) -> int:
     """Simulate single memristor pulse train response."""
@@ -99,6 +139,12 @@ def cmd_sneak_paths(args: argparse.Namespace) -> int:
     r_wire = getattr(args, "r_wire", 1.0)
     bias = getattr(args, "bias", "half")
 
+    if bias not in BIAS_SCHEMES:
+        console.print(
+            f"[red]Unknown bias scheme {bias!r}; choose one of {', '.join(BIAS_SCHEMES)}.[/red]"
+        )
+        return 2
+
     analyzer = SneakPathAnalyzer(r_row=r_wire, r_col=r_wire)
     res = analyzer.analyze_crosspoint(
         m=size,
@@ -143,24 +189,24 @@ def main() -> None:
     # simulate
     p_sim = subparsers.add_parser("simulate")
     p_sim.add_argument("--model", type=str.lower, default="vteam", choices=sorted(DEVICE_MODELS))
-    p_sim.add_argument("--steps", type=int, default=50)
-    p_sim.add_argument("--amplitude", type=float, default=1.0)
-    p_sim.add_argument("--dt", type=float, default=1e-4)
+    p_sim.add_argument("--steps", type=_positive_int, default=50)
+    p_sim.add_argument("--amplitude", type=_finite_float, default=1.0)
+    p_sim.add_argument("--dt", type=_positive_float, default=1e-4)
 
     # mvm
     p_mvm = subparsers.add_parser("mvm")
-    p_mvm.add_argument("--rows", type=int, default=8)
-    p_mvm.add_argument("--cols", type=int, default=8)
-    p_mvm.add_argument("--r-wire", type=float, default=1.0)
+    p_mvm.add_argument("--rows", type=_positive_int, default=8)
+    p_mvm.add_argument("--cols", type=_positive_int, default=8)
+    p_mvm.add_argument("--r-wire", type=_non_negative_float, default=1.0)
     p_mvm.add_argument("--selector", type=str.lower, default="ohmic", choices=sorted(SELECTORS))
-    p_mvm.add_argument("--dac-bits", type=int, default=8)
-    p_mvm.add_argument("--adc-bits", type=int, default=8)
+    p_mvm.add_argument("--dac-bits", type=_positive_int, default=8)
+    p_mvm.add_argument("--adc-bits", type=_positive_int, default=8)
 
     # sneak-paths
     p_sneak = subparsers.add_parser("sneak-paths")
-    p_sneak.add_argument("--size", type=int, default=8)
-    p_sneak.add_argument("--r-wire", type=float, default=1.0)
-    p_sneak.add_argument("--bias", type=str, default="half")
+    p_sneak.add_argument("--size", type=_positive_int, default=8)
+    p_sneak.add_argument("--r-wire", type=_non_negative_float, default=1.0)
+    p_sneak.add_argument("--bias", type=str.lower, default="half", choices=BIAS_SCHEMES)
 
     # audit
     subparsers.add_parser("audit")

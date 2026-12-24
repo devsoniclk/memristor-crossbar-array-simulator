@@ -1,6 +1,9 @@
 """Tests for CLI subcommands."""
 
 import argparse
+import sys
+
+import pytest
 
 from memristor_crossbar import cli
 from memristor_crossbar.cli import cmd_audit, cmd_mvm, cmd_simulate, cmd_sneak_paths
@@ -65,3 +68,42 @@ def test_cli_rejects_unknown_model_and_selector() -> None:
     assert cmd_simulate(argparse.Namespace(model="vteem", steps=10, amplitude=1.0, dt=1e-4)) == 2
     args = argparse.Namespace(rows=4, cols=4, r_wire=0.5, selector="diode", dac_bits=8, adc_bits=8)
     assert cmd_mvm(args) == 2
+
+
+def _run_main(monkeypatch, *argv: str) -> int:
+    monkeypatch.setattr(sys, "argv", ["memristor-sim", *argv])
+    with pytest.raises(SystemExit) as excinfo:
+        cli.main()
+    return excinfo.value.code
+
+
+def test_cli_sneak_paths_accepts_every_bias_scheme(monkeypatch) -> None:
+    for bias in ("full", "half", "one_third", "HALF"):
+        assert _run_main(monkeypatch, "sneak-paths", "--size", "3", "--bias", bias) == 0
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ("sneak-paths", "--bias", "quarter"),
+        ("sneak-paths", "--size", "0"),
+        ("sneak-paths", "--r-wire", "-1"),
+        ("mvm", "--rows", "0"),
+        ("mvm", "--cols", "-3"),
+        ("mvm", "--dac-bits", "0"),
+        ("mvm", "--r-wire", "nan"),
+        ("simulate", "--steps", "0"),
+        ("simulate", "--dt", "-0.0001"),
+        ("simulate", "--dt", "0"),
+        ("simulate", "--amplitude", "inf"),
+    ],
+)
+def test_cli_reports_bad_option_values_as_usage_errors(monkeypatch, capsys, argv) -> None:
+    assert _run_main(monkeypatch, *argv) == 2
+    err = capsys.readouterr().err
+    assert "usage: memristor-sim" in err
+    assert "Traceback" not in err
+
+
+def test_cmd_sneak_paths_rejects_unknown_bias() -> None:
+    assert cmd_sneak_paths(argparse.Namespace(size=4, r_wire=1.0, bias="quarter")) == 2
