@@ -71,6 +71,14 @@ class KirchhoffNodalSolver:
         Returns:
             NodalSolution containing node voltages, currents, and IR-drop metrics.
         """
+        conductance_matrix = np.asarray(conductance_matrix, dtype=np.float64)
+        if conductance_matrix.ndim != 2 or conductance_matrix.size == 0:
+            raise ValueError(
+                "conductance_matrix must be a non-empty 2-D array, "
+                f"got shape {conductance_matrix.shape}"
+            )
+        if not np.all(np.isfinite(conductance_matrix)) or np.any(conductance_matrix < 0.0):
+            raise ValueError("conductance_matrix must hold finite conductances >= 0")
         m, n = conductance_matrix.shape
         v_in_vec = np.asarray(v_in, dtype=np.float64).flatten()
         if len(v_in_vec) != m:
