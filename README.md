@@ -165,7 +165,25 @@ Antipodal circle swap and IR drop scaling benchmark results across array sizes (
 
 ## 8. FastMCP Server Specification
 
-The repository includes a JSON-RPC 2.0 stdio MCP server for agent orchestration:
+The repository includes a JSON-RPC 2.0 stdio MCP server for agent orchestration.
+`python -m memristor_crossbar.server` speaks the Model Context Protocol over stdio:
+it answers `initialize`, `ping`, `tools/list` (each tool with its JSON Schema) and
+`tools/call`, and sends no reply to notifications. To use it from an MCP client,
+register the command, for example:
+
+```json
+{
+  "mcpServers": {
+    "memristor-crossbar": {
+      "command": "python",
+      "args": ["-m", "memristor_crossbar.server"]
+    }
+  }
+}
+```
+
+Each tool can also be called as a plain JSON-RPC method named after the tool, with
+its arguments as `params`. The tools are:
 - `simulate_memristor_dynamics`: Pulse sequence simulation on VTEAM, Linear Drift, or Stanford-PKU models.
 - `solve_crossbar_mvm`: Full MVM execution under wire parasitics, DAC/ADC quantization, and thermal noise.
 - `analyze_sneak_paths`: Multi-architecture sneak path current leakage and read margin quantification.
