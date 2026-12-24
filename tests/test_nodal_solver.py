@@ -64,3 +64,25 @@ def test_invalid_vin_dimension() -> None:
     solver = KirchhoffNodalSolver()
     with pytest.raises(ValueError, match="does not match row count"):
         solver.solve(g_matrix, v_in)
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"r_row": -5.0, "r_col": -5.0},  # used to be clamped to an ideal wire
+        {"r_row": float("nan")},  # used to make every node voltage NaN
+        {"r_col": float("inf")},
+        {"r_source": -1.0},
+        {"r_sense": float("inf")},  # open sense node: every output read zero
+        {"max_nonlinear_iters": 0},  # loop never ran: every output read zero
+    ],
+)
+def test_solver_rejects_invalid_parameters(kwargs: dict) -> None:
+    with pytest.raises(ValueError):
+        KirchhoffNodalSolver(**kwargs)
+
+
+def test_solver_accepts_zero_resistances() -> None:
+    solver = KirchhoffNodalSolver(r_row=0.0, r_col=0.0, r_source=0.0, r_sense=0.0)
+    solution = solver.solve(np.full((2, 2), 1e-4), np.array([0.2, 0.1]))
+    np.testing.assert_allclose(solution.i_out, [3e-5, 3e-5], rtol=1e-6)
