@@ -60,6 +60,11 @@ class SneakPathAnalyzer:
         Worst-case sneak scenario: target cell is in High-Resistance State (HRS),
         while all other cells in the crossbar are in Low-Resistance State (LRS).
         """
+        if m < 1 or n < 1:
+            raise ValueError(f"Array dimensions must be positive, got ({m}, {n})")
+        if not (0 <= target_row < m and 0 <= target_col < n):
+            raise IndexError(f"Target cell ({target_row}, {target_col}) out of bounds ({m}, {n})")
+
         sel = selector if selector is not None else OhmicSelector()
         solver = KirchhoffNodalSolver(r_row=self.r_row, r_col=self.r_col, selector=sel)
 
