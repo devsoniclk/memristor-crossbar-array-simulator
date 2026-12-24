@@ -5,6 +5,14 @@ from __future__ import annotations
 import numpy as np
 
 
+def _check_non_negative(name: str, value: float) -> float:
+    """Return ``value`` as a float, or raise if it is negative or not finite."""
+    value = float(value)
+    if not (np.isfinite(value) and value >= 0.0):
+        raise ValueError(f"{name} must be a finite number >= 0, got {value}")
+    return value
+
+
 def apply_d2d_variations(
     conductance_matrix: np.ndarray,
     sigma_d2d: float = 0.05,
@@ -20,7 +28,8 @@ def apply_d2d_variations(
     Returns:
         Perturbed conductance matrix.
     """
-    if sigma_d2d <= 0.0:
+    sigma_d2d = _check_non_negative("sigma_d2d", sigma_d2d)
+    if sigma_d2d == 0.0:
         return conductance_matrix.copy()
 
     rng = np.random.default_rng(seed)
@@ -43,7 +52,8 @@ def apply_c2c_variations(
     Returns:
         Fluctuated conductance matrix.
     """
-    if sigma_c2c <= 0.0:
+    sigma_c2c = _check_non_negative("sigma_c2c", sigma_c2c)
+    if sigma_c2c == 0.0:
         return conductance_matrix.copy()
 
     rng = np.random.default_rng(seed)
@@ -68,7 +78,15 @@ def apply_retention_drift(
     Returns:
         Drifted conductance matrix.
     """
-    if time_seconds <= t0_seconds or drift_exponent <= 0.0:
+    drift_exponent = _check_non_negative("drift_exponent", drift_exponent)
+    t0_seconds = float(t0_seconds)
+    if not (np.isfinite(t0_seconds) and t0_seconds > 0.0):
+        raise ValueError(f"t0_seconds must be a finite time > 0, got {t0_seconds}")
+    time_seconds = float(time_seconds)
+    if not np.isfinite(time_seconds):
+        raise ValueError(f"time_seconds must be finite, got {time_seconds}")
+
+    if time_seconds <= t0_seconds or drift_exponent == 0.0:
         return conductance_matrix.copy()
 
     decay_factor = (time_seconds / t0_seconds) ** (-drift_exponent)
