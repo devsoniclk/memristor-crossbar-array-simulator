@@ -111,11 +111,15 @@ class CrossbarArray:
         Returns:
             Tuple of (current_amperes, updated_state).
         """
+        self._check_cell(row, col)
+        return self.devices[row][col].step(voltage, dt)
+
+    def _check_cell(self, row: int, col: int) -> None:
+        """Raise IndexError unless (row, col) addresses a cell of this array."""
         if not (0 <= row < self.num_rows and 0 <= col < self.num_cols):
             raise IndexError(
                 f"Cell ({row}, {col}) out of bounds ({self.num_rows}, {self.num_cols})"
             )
-        return self.devices[row][col].step(voltage, dt)
 
     def step_device(
         self,
@@ -138,6 +142,7 @@ class CrossbarArray:
         tolerance: float = 0.05,
     ) -> float:
         """Closed-loop write-verify programming algorithm for a single memristive cell."""
+        self._check_cell(row, col)
         device = self.devices[row][col]
         for _ in range(max_pulses):
             curr_g = device.conductance
@@ -264,18 +269,26 @@ class CrossbarArray:
         v_read: float = 0.1,
         scheme: str = "ground_unselected",
     ) -> tuple[float, float]:
-        """Read a single cell using specified array bias scheme."""
-        v_in = np.zeros(self.num_rows, dtype=np.float64)
-        v_in[row] = v_read
+        """Read a single cell using specified array bias scheme.
 
-        if scheme == "one_third":
-            for i in range(self.num_rows):
-                if i != row:
-                    v_in[i] = v_read / 3.0
-        elif scheme == "one_half":
-            for i in range(self.num_rows):
-                if i != row:
-                    v_in[i] = v_read / 2.0
+        ``scheme`` is ``"ground_unselected"`` (alias ``"full"``), ``"one_half"``
+        (alias ``"half"``) or ``"one_third"``.
+        """
+        self._check_cell(row, col)
+        if scheme in ("ground_unselected", "full"):
+            unselected = 0.0
+        elif scheme in ("one_half", "half"):
+            unselected = v_read / 2.0
+        elif scheme == "one_third":
+            unselected = v_read / 3.0
+        else:
+            raise ValueError(
+                f"Unknown read scheme {scheme!r}; expected 'ground_unselected', "
+                "'one_half' or 'one_third'"
+            )
+
+        v_in = np.full(self.num_rows, unselected, dtype=np.float64)
+        v_in[row] = v_read
 
         sol = self.solver.solve(self.get_conductance_matrix(), v_in)
         sensed_current = float(sol.i_out[col])

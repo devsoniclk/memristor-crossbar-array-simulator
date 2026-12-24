@@ -76,3 +76,27 @@ def test_nonlinear_selector_symmetry() -> None:
     g_pos = sel.effective_conductance(1.0, g_mem)
     g_neg = sel.effective_conductance(-1.0, g_mem)
     assert pytest.approx(g_pos, rel=1e-4) == g_neg
+
+
+def test_crossbar_read_cell_rejects_unknown_scheme() -> None:
+    # "half" is the SneakPathAnalyzer spelling and must not silently ground the rows.
+    array = CrossbarArray(num_rows=4, num_cols=4, r_row=0.5, r_col=0.5)
+    half = array.read_cell(row=0, col=0, v_read=0.2, scheme="half")
+    one_half = array.read_cell(row=0, col=0, v_read=0.2, scheme="one_half")
+    grounded = array.read_cell(row=0, col=0, v_read=0.2, scheme="ground_unselected")
+    assert half == one_half
+    assert half != grounded
+
+    with pytest.raises(ValueError, match="Unknown read scheme"):
+        array.read_cell(row=0, col=0, v_read=0.2, scheme="quarter")
+
+
+def test_crossbar_cell_access_rejects_negative_indices() -> None:
+    # Negative indices used to wrap around to the last row or column.
+    array = CrossbarArray(num_rows=2, num_cols=2)
+    with pytest.raises(IndexError):
+        array.read_cell(row=-1, col=0)
+    with pytest.raises(IndexError):
+        array.read_cell(row=0, col=2)
+    with pytest.raises(IndexError):
+        array.program_cell(row=-1, col=0, target_conductance=1e-5)
