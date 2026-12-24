@@ -86,3 +86,27 @@ def test_solver_accepts_zero_resistances() -> None:
     solver = KirchhoffNodalSolver(r_row=0.0, r_col=0.0, r_source=0.0, r_sense=0.0)
     solution = solver.solve(np.full((2, 2), 1e-4), np.array([0.2, 0.1]))
     np.testing.assert_allclose(solution.i_out, [3e-5, 3e-5], rtol=1e-6)
+
+
+@pytest.mark.parametrize("shape", [(0, 3), (3, 0), (0, 0)])
+@pytest.mark.parametrize("r_wire", [0.0, 1.0])
+def test_solver_rejects_empty_conductance_matrix(shape: tuple, r_wire: float) -> None:
+    solver = KirchhoffNodalSolver(r_row=r_wire, r_col=r_wire)
+    with pytest.raises(ValueError, match="non-empty 2-D"):
+        solver.solve(np.zeros(shape), np.ones(shape[0]))
+
+
+@pytest.mark.parametrize("bad", [-1e-4, float("nan"), float("inf")])
+@pytest.mark.parametrize("r_wire", [0.0, 1.0])
+def test_solver_rejects_negative_or_non_finite_conductances(bad: float, r_wire: float) -> None:
+    g_matrix = np.full((2, 2), 1e-4)
+    g_matrix[1, 0] = bad
+    solver = KirchhoffNodalSolver(r_row=r_wire, r_col=r_wire)
+    with pytest.raises(ValueError, match="finite conductances >= 0"):
+        solver.solve(g_matrix, np.array([0.2, 0.1]))
+
+
+def test_solver_accepts_nested_lists() -> None:
+    solver = KirchhoffNodalSolver(r_row=0.0, r_col=0.0)
+    solution = solver.solve([[1e-4, 0.0], [1e-4, 1e-4]], [0.2, 0.1])
+    np.testing.assert_allclose(solution.i_out, [3e-5, 1e-5], rtol=1e-6)
