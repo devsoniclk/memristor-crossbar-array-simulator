@@ -154,3 +154,29 @@ def test_audit_ignores_type_annotations_named_like_secrets(tmp_path) -> None:
 
     assert report.passed
     assert report.secret_findings == []
+
+
+def test_audit_finds_openssh_dsa_encrypted_and_pgp_private_keys(tmp_path) -> None:
+    _write_license(tmp_path)
+    kinds = {
+        "openssh": "OPENSSH PRIVATE KEY",
+        "dsa": "DSA PRIVATE KEY",
+        "encrypted": "ENCRYPTED PRIVATE KEY",
+        "pgp": "PGP PRIVATE KEY BLOCK",
+        "rsa": "RSA PRIVATE KEY",
+    }
+    for name, label in kinds.items():
+        block = (
+            "-----BEGIN " + label + "-----\nb3BlbnNzaC1rZXktdjEAAAAA\n-----END " + label + "-----\n"
+        )
+        (tmp_path / f"{name}.py").write_text(f"KEY = '''\n{block}'''\n")
+    (tmp_path / "public.py").write_text(
+        "KEY = '''\n-----BEGIN " + "PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYI\n'''\n"
+    )
+
+    report = audit_repository(str(tmp_path))
+
+    assert not report.passed
+    assert sorted(report.secret_findings) == sorted(
+        f"{name}.py: Private key block detected" for name in kinds
+    )

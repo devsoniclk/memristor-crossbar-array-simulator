@@ -30,7 +30,11 @@ class AuditReport:
 
 
 SECRET_PATTERNS = [
-    (re.compile(r"-----BEGIN (?:RSA |EC )?PRIVATE KEY-----"), "Private key block detected"),
+    # PEM and OpenPGP armour headers: PKCS#8, RSA, EC, DSA, OPENSSH, ENCRYPTED, PGP.
+    (
+        re.compile(r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----"),
+        "Private key block detected",
+    ),
     (
         re.compile(
             r"(?:api[_-]?key|secret|token)['\"]?\s*[:=]\s*['\"][A-Za-z0-9+/=]{20,}['\"]",
