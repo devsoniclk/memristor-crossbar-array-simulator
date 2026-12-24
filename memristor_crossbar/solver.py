@@ -39,8 +39,18 @@ class KirchhoffNodalSolver:
         max_nonlinear_iters: int = 15,
         nonlinear_tolerance: float = 1e-5,
     ) -> None:
-        self.r_row = float(max(r_row, 0.0))
-        self.r_col = float(max(r_col, 0.0))
+        for name, value in (
+            ("r_row", r_row),
+            ("r_col", r_col),
+            ("r_source", r_source),
+            ("r_sense", r_sense),
+        ):
+            if not (np.isfinite(value) and value >= 0.0):
+                raise ValueError(f"{name} must be a finite resistance >= 0, got {value}")
+        if max_nonlinear_iters < 1:
+            raise ValueError(f"max_nonlinear_iters must be at least 1, got {max_nonlinear_iters}")
+        self.r_row = float(r_row)
+        self.r_col = float(r_col)
         self.r_source = float(max(r_source, 1e-6))
         self.r_sense = float(max(r_sense, 1e-6))
         self.selector = selector if selector is not None else OhmicSelector()
