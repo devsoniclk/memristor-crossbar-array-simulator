@@ -130,3 +130,39 @@ def test_wrong_tool_arguments_are_invalid_params() -> None:
         assert resp["error"]["message"].startswith("Invalid params: ")
         assert word in resp["error"]["message"]
     assert [r["id"] for r in (unknown, missing, stray)] == [1, 2, 3]
+
+
+def test_stdio_keeps_nan_and_infinity_out_of_the_protocol(monkeypatch) -> None:
+    raw = io.StringIO(
+        '{"jsonrpc": "2.0", "id": 1, "method": "simulate_memristor_dynamics",'
+        ' "params": {"voltages": [NaN]}}\n'
+        + json.dumps(
+            {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "simulate_memristor_dynamics",
+                # Finite but extreme drive overflows the linear drift state to NaN.
+                "params": {
+                    "model_type": "linear_drift",
+                    "voltages": [1e308, 1e308, -1e308],
+                    "dt": 1e300,
+                },
+            }
+        )
+        + "\n"
+    )
+    monkeypatch.setattr(sys, "stdin", raw)
+    out = io.StringIO()
+    monkeypatch.setattr(sys, "stdout", out)
+    run_stdio_server()
+
+    def strict(name: str) -> None:
+        raise AssertionError(f"response holds {name}")
+
+    responses = [json.loads(line, parse_constant=strict) for line in out.getvalue().splitlines()]
+    assert responses[0]["id"] is None
+    assert responses[0]["error"]["code"] == -32700
+    assert "NaN" in responses[0]["error"]["message"]
+    assert responses[1]["id"] == 2
+    assert responses[1]["error"]["code"] == -32603
+    assert "not JSON serialisable" in responses[1]["error"]["message"]
