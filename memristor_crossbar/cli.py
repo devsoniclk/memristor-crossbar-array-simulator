@@ -17,6 +17,20 @@ from memristor_crossbar.solver import KirchhoffNodalSolver
 
 console = Console()
 
+DEVICE_MODELS = {
+    "vteam": VTEAMModel,
+    "linear": LinearIonDriftModel,
+    "linear_drift": LinearIonDriftModel,
+    "stanford_pku": StanfordPKUModel,
+    "stanford": StanfordPKUModel,
+}
+
+SELECTORS = {
+    "ohmic": OhmicSelector,
+    "nonlinear": NonLinearSelector,
+    "transistor": TransistorSelector,
+}
+
 
 def cmd_simulate(args: argparse.Namespace) -> int:
     """Simulate single memristor pulse train response."""
@@ -28,12 +42,13 @@ def cmd_simulate(args: argparse.Namespace) -> int:
     t = np.linspace(0, 2 * np.pi, steps)
     voltages = amplitude * np.sin(t)
 
-    if model_name == "linear":
-        dev = LinearIonDriftModel()
-    elif model_name == "stanford_pku":
-        dev = StanfordPKUModel()
-    else:
-        dev = VTEAMModel()
+    if model_name not in DEVICE_MODELS:
+        console.print(
+            f"[red]Unknown device model {model_name!r}; "
+            f"choose one of {', '.join(DEVICE_MODELS)}.[/red]"
+        )
+        return 2
+    dev = DEVICE_MODELS[model_name]()
 
     _currents, resistances, _states = dev.simulate_pulse_train(voltages, dt=dt)
     console.print(
@@ -52,12 +67,12 @@ def cmd_mvm(args: argparse.Namespace) -> int:
     dac_bits = getattr(args, "dac_bits", 8)
     adc_bits = getattr(args, "adc_bits", 8)
 
-    if selector_str == "nonlinear":
-        sel = NonLinearSelector()
-    elif selector_str == "transistor":
-        sel = TransistorSelector()
-    else:
-        sel = OhmicSelector()
+    if selector_str not in SELECTORS:
+        console.print(
+            f"[red]Unknown selector {selector_str!r}; choose one of {', '.join(SELECTORS)}.[/red]"
+        )
+        return 2
+    sel = SELECTORS[selector_str]()
 
     rng = np.random.default_rng(42)
     weights = rng.uniform(-1.0, 1.0, size=(rows, cols))
@@ -127,7 +142,7 @@ def main() -> None:
 
     # simulate
     p_sim = subparsers.add_parser("simulate")
-    p_sim.add_argument("--model", type=str, default="vteam")
+    p_sim.add_argument("--model", type=str.lower, default="vteam", choices=sorted(DEVICE_MODELS))
     p_sim.add_argument("--steps", type=int, default=50)
     p_sim.add_argument("--amplitude", type=float, default=1.0)
     p_sim.add_argument("--dt", type=float, default=1e-4)
@@ -137,7 +152,7 @@ def main() -> None:
     p_mvm.add_argument("--rows", type=int, default=8)
     p_mvm.add_argument("--cols", type=int, default=8)
     p_mvm.add_argument("--r-wire", type=float, default=1.0)
-    p_mvm.add_argument("--selector", type=str, default="ohmic")
+    p_mvm.add_argument("--selector", type=str.lower, default="ohmic", choices=sorted(SELECTORS))
     p_mvm.add_argument("--dac-bits", type=int, default=8)
     p_mvm.add_argument("--adc-bits", type=int, default=8)
 
