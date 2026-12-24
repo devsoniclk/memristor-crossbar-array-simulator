@@ -41,3 +41,33 @@ def test_audit_does_not_credit_previous_file_secret_to_unreadable_file(tmp_path)
 
     assert report.secret_findings == ["leaky.py: Potential hardcoded token/secret"]
     assert [e.split(":")[0] for e in report.syntax_errors] == [os.path.join("pkg", "broken.py")]
+
+
+def test_audit_reports_nul_byte_source_without_crashing(tmp_path) -> None:
+    _write_license(tmp_path)
+    (tmp_path / "nul.py").write_bytes(b"x = 1\x00\n")
+
+    report = audit_repository(str(tmp_path))
+
+    assert not report.passed
+    assert len(report.syntax_errors) == 1
+    assert report.syntax_errors[0].startswith("nul.py:")
+
+
+def test_audit_reports_value_error_from_parser(tmp_path, monkeypatch) -> None:
+    # Python 3.10 raises ValueError rather than SyntaxError for a NUL byte.
+    import types
+
+    import memristor_crossbar.audit as audit_mod
+
+    def parse(*_args, **_kwargs):
+        raise ValueError("source code string cannot contain null bytes")
+
+    _write_license(tmp_path)
+    (tmp_path / "nul.py").write_text("x = 1\n")
+    monkeypatch.setattr(audit_mod, "ast", types.SimpleNamespace(parse=parse))
+
+    report = audit_repository(str(tmp_path))
+
+    assert report.syntax_errors == ["nul.py: source code string cannot contain null bytes"]
+    assert not report.passed

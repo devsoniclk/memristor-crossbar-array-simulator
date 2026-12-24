@@ -88,6 +88,10 @@ def audit_repository(target_path: str = ".") -> AuditReport:
                     ast.parse(code, filename=rel_path)
                 except SyntaxError as e:
                     syntax_errors.append(f"{rel_path}:{e.lineno}: {e.msg}")
+                except ValueError as e:
+                    # Python 3.10 raises ValueError, not SyntaxError, for source
+                    # that holds a NUL byte.
+                    syntax_errors.append(f"{rel_path}: {e}")
 
                 # Secret scanning
                 for pattern, desc in SECRET_PATTERNS:
