@@ -62,6 +62,10 @@ SKIPPED_DIRS = frozenset(
     }
 )
 
+# Text files scanned for secrets besides Python sources. Names such as
+# .env.local and .env.production are scanned as well.
+SCANNED_TEXT_SUFFIXES = (".toml", ".md", ".yml", ".yaml", ".json", ".cfg", ".ini", ".env")
+
 
 def audit_repository(target_path: str = ".") -> AuditReport:
     """Execute static syntax check and security scan across the repository."""
@@ -116,7 +120,7 @@ def audit_repository(target_path: str = ".") -> AuditReport:
                     if pattern.search(code):
                         secret_findings.append(f"{rel_path}: {desc}")
 
-            elif fname.endswith((".toml", ".md", ".yml", ".yaml")):
+            elif fname.endswith(SCANNED_TEXT_SUFFIXES) or fname.startswith(".env."):
                 scanned_count += 1
                 fpath = os.path.join(dirpath, fname)
                 rel_path = os.path.relpath(fpath, root_dir)
