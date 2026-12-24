@@ -148,6 +148,9 @@ class AnalogMVMEngine:
         Returns:
             Tuple of (estimated_y, MVMMetrics).
         """
+        weights = np.asarray(weights, dtype=np.float64)
+        if weights.ndim != 2:
+            raise ValueError(f"weights must be a 2-D matrix, got shape {weights.shape}")
         m, _n = weights.shape
         x_vec = np.asarray(inputs, dtype=np.float64).flatten()
         v_in = self.quantize_input(x_vec)

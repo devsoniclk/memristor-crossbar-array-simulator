@@ -114,3 +114,19 @@ def test_mvm_engine_accepts_whole_number_bits() -> None:
     assert engine.dac_bits == 4
     assert engine.adc_bits == 8
     assert AnalogMVMEngine(dac_bits=None, adc_bits=None).dac_bits is None
+
+
+def test_compute_mvm_accepts_nested_list_weights() -> None:
+    weights = [[0.5, -0.25], [-0.75, 1.0]]
+    inputs = [1.0, 0.5]
+    engine = AnalogMVMEngine(solver=KirchhoffNodalSolver(r_row=0.0, r_col=0.0))
+    y_list, _ = engine.compute_mvm(weights, inputs)
+    y_array, _ = engine.compute_mvm(np.array(weights), np.array(inputs))
+    np.testing.assert_allclose(y_list, y_array)
+    np.testing.assert_allclose(y_list, np.dot(inputs, weights), rtol=1e-6)
+
+
+def test_compute_mvm_rejects_non_matrix_weights() -> None:
+    engine = AnalogMVMEngine()
+    with pytest.raises(ValueError, match="2-D matrix"):
+        engine.compute_mvm(np.array([0.5, -0.5]), np.array([1.0, 1.0]))
