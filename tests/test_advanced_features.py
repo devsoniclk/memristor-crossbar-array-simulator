@@ -29,6 +29,14 @@ def test_crossbar_closed_loop_programming() -> None:
     assert abs(programmed_g - target_g) <= (0.25 * target_g)
 
 
+@pytest.mark.parametrize("target_g", [2e-6, 2e-5, 1e-4, 5e-4])
+def test_crossbar_programming_stanford_pku(target_g: float) -> None:
+    # Fixed write pulses used to slam the filament gap between its bounds.
+    array = CrossbarArray(num_rows=1, num_cols=1, device_model="stanford_pku")
+    programmed_g = array.program_cell(row=0, col=0, target_conductance=target_g)
+    assert abs(programmed_g - target_g) <= 0.05 * target_g
+
+
 def test_crossbar_matrix_programming() -> None:
     array = CrossbarArray(num_rows=2, num_cols=2, device_model="vteam")
     target_matrix = np.full((2, 2), 4e-5)
