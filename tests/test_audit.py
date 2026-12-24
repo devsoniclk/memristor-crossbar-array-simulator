@@ -180,3 +180,22 @@ def test_audit_finds_openssh_dsa_encrypted_and_pgp_private_keys(tmp_path) -> Non
     assert sorted(report.secret_findings) == sorted(
         f"{name}.py: Private key block detected" for name in kinds
     )
+
+
+def test_audit_scans_pem_key_and_ssh_key_files(tmp_path) -> None:
+    _write_license(tmp_path)
+    block = (
+        "-----BEGIN " + "RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA\n-----END RSA PRIVATE KEY-----\n"
+    )
+    names = ["server.pem", "tls.key", "id_rsa", "id_ed25519"]
+    (tmp_path / "deploy").mkdir()
+    for name in names:
+        (tmp_path / "deploy" / name).write_text(block)
+
+    report = audit_repository(str(tmp_path))
+
+    assert not report.passed
+    assert report.scanned_files == len(names)
+    assert sorted(report.secret_findings) == sorted(
+        f"{os.path.join('deploy', name)}: Private key block detected" for name in names
+    )
