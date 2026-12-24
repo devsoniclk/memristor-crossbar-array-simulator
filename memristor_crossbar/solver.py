@@ -83,6 +83,8 @@ class KirchhoffNodalSolver:
         v_in_vec = np.asarray(v_in, dtype=np.float64).flatten()
         if len(v_in_vec) != m:
             raise ValueError(f"v_in dimension {len(v_in_vec)} does not match row count {m}")
+        if not np.all(np.isfinite(v_in_vec)):
+            raise ValueError("v_in must hold finite voltages")
 
         # Fast path: Ideal zero-parasitic crossbar
         if self.r_row < 1e-9 and self.r_col < 1e-9 and isinstance(self.selector, OhmicSelector):

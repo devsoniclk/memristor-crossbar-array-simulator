@@ -110,3 +110,11 @@ def test_solver_accepts_nested_lists() -> None:
     solver = KirchhoffNodalSolver(r_row=0.0, r_col=0.0)
     solution = solver.solve([[1e-4, 0.0], [1e-4, 1e-4]], [0.2, 0.1])
     np.testing.assert_allclose(solution.i_out, [3e-5, 1e-5], rtol=1e-6)
+
+
+@pytest.mark.parametrize("bad", [np.nan, np.inf, -np.inf])
+@pytest.mark.parametrize("r_wire", [0.0, 1.0])
+def test_solver_rejects_non_finite_input_voltages(bad: float, r_wire: float) -> None:
+    solver = KirchhoffNodalSolver(r_row=r_wire, r_col=r_wire)
+    with pytest.raises(ValueError, match="v_in must hold finite voltages"):
+        solver.solve(np.full((2, 2), 1e-5), np.array([0.1, bad]))

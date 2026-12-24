@@ -153,6 +153,8 @@ class AnalogMVMEngine:
             raise ValueError(f"weights must be a 2-D matrix, got shape {weights.shape}")
         m, _n = weights.shape
         x_vec = np.asarray(inputs, dtype=np.float64).flatten()
+        if not np.all(np.isfinite(x_vec)):
+            raise ValueError("inputs must be finite")
         v_in = self.quantize_input(x_vec)
 
         # Map weights to differential pairs

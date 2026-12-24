@@ -130,3 +130,10 @@ def test_compute_mvm_rejects_non_matrix_weights() -> None:
     engine = AnalogMVMEngine()
     with pytest.raises(ValueError, match="2-D matrix"):
         engine.compute_mvm(np.array([0.5, -0.5]), np.array([1.0, 1.0]))
+
+
+@pytest.mark.parametrize("bad", [np.nan, np.inf])
+def test_compute_mvm_rejects_non_finite_inputs(bad: float) -> None:
+    engine = AnalogMVMEngine(solver=KirchhoffNodalSolver(r_row=1.0, r_col=1.0))
+    with pytest.raises(ValueError, match="inputs must be finite"):
+        engine.compute_mvm(np.ones((2, 2)), [bad, 0.5])
