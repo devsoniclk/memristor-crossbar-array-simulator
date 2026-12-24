@@ -47,13 +47,18 @@ class CrossbarArray:
         if device_factory is not None:
             factory = device_factory
         else:
-            model_key = device_model.lower()
+            model_key = device_model.strip().lower().replace("-", "_")
             if model_key in ("linear", "linear_drift"):
                 factory = lambda: LinearIonDriftModel()
             elif model_key in ("stanford_pku", "stanford"):
                 factory = lambda: StanfordPKUModel()
-            else:
+            elif model_key == "vteam":
                 factory = lambda: VTEAMModel()
+            else:
+                raise ValueError(
+                    f"Unknown device model {device_model!r}; expected one of "
+                    "'vteam', 'linear_drift' or 'stanford_pku'"
+                )
 
         self.devices: list[list[MemristorDevice]] = [
             [factory() for _ in range(num_cols)] for _ in range(num_rows)

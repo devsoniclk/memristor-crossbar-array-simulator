@@ -1,7 +1,9 @@
 """Tests for top-level CrossbarArray system container."""
 
 import numpy as np
+import pytest
 
+from memristor_crossbar.devices import LinearIonDriftModel, StanfordPKUModel, VTEAMModel
 from memristor_crossbar.simulator import CrossbarArray
 
 
@@ -73,3 +75,23 @@ def test_crossbar_variations_apply_to_stanford_pku_devices() -> None:
     log_ratio = np.log(g_varied / g_init)
     assert np.std(log_ratio) > 0.01
     assert np.max(np.abs(log_ratio)) < 0.3
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("vteam", VTEAMModel),
+        ("linear_drift", LinearIonDriftModel),
+        ("Stanford-PKU", StanfordPKUModel),
+        ("stanford_pku", StanfordPKUModel),
+    ],
+)
+def test_crossbar_device_model_names(name: str, expected: type) -> None:
+    array = CrossbarArray(num_rows=2, num_cols=2, device_model=name)
+    assert isinstance(array.devices[0][0], expected)
+
+
+def test_crossbar_rejects_unknown_device_model() -> None:
+    # A typo must not silently fall back to VTEAM devices.
+    with pytest.raises(ValueError, match="Unknown device model"):
+        CrossbarArray(num_rows=2, num_cols=2, device_model="vteem")
