@@ -61,3 +61,15 @@ def test_crossbar_variations_reproducible_with_seed() -> None:
     first = CrossbarArray(num_rows=4, num_cols=4).apply_variations(seed=11)
     second = CrossbarArray(num_rows=4, num_cols=4).apply_variations(seed=11)
     np.testing.assert_array_equal(first, second)
+
+
+def test_crossbar_variations_apply_to_stanford_pku_devices() -> None:
+    array = CrossbarArray(num_rows=4, num_cols=4, device_model="stanford_pku")
+    g_init = array.conductances.copy()
+    g_varied = array.apply_variations(sigma_d2d=0.05, sigma_c2c=0.0, seed=3)
+
+    assert not np.allclose(g_init, g_varied)
+    # A 5% log-normal spread must show up as a spread of the same order.
+    log_ratio = np.log(g_varied / g_init)
+    assert np.std(log_ratio) > 0.01
+    assert np.max(np.abs(log_ratio)) < 0.3

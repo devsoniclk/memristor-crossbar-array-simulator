@@ -212,6 +212,10 @@ class CrossbarArray:
                     if abs(span) > 1e-6:
                         norm_state = float(np.clip((dev.r_off - target_r) / span, 0.0, 1.0))
                         dev.w_state = dev.w_off - norm_state * (dev.w_off - dev.w_on)
+                elif isinstance(dev, StanfordPKUModel):
+                    # Invert R = r_0 * exp(gap / g_0) for the filament gap.
+                    gap = dev.g_0 * float(np.log(target_r / max(dev.r_0, 1e-12)))
+                    dev.gap = float(np.clip(gap, dev.gap_min, dev.gap_max))
 
         return self.get_conductance_matrix()
 
