@@ -33,7 +33,8 @@ SECRET_PATTERNS = [
     (re.compile(r"-----BEGIN (?:RSA |EC )?PRIVATE KEY-----"), "Private key block detected"),
     (
         re.compile(
-            r"(?:api[_-]?key|secret|token)\s*=\s*['\"][A-Za-z0-9+/=]{20,}['\"]", re.IGNORECASE
+            r"(?:api[_-]?key|secret|token)['\"]?\s*[:=]\s*['\"][A-Za-z0-9+/=]{20,}['\"]",
+            re.IGNORECASE,
         ),
         "Potential hardcoded token/secret",
     ),

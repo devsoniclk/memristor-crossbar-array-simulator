@@ -125,3 +125,32 @@ def test_audit_scans_json_cfg_ini_and_env_files(tmp_path) -> None:
         "service-account.json: Private key block detected",
         "setup.cfg: Potential hardcoded token/secret",
     ]
+
+
+def test_audit_finds_secrets_written_as_key_colon_value(tmp_path) -> None:
+    _write_license(tmp_path)
+    value = "A" * 24
+    (tmp_path / "config.yml").write_text(f'service:\n  api_key: "{value}"\n')
+    (tmp_path / "settings.json").write_text(f'{{"auth_token": "{value}"}}\n')
+    (tmp_path / "client.py").write_text(f'CONFIG = {{"secret": "{value}"}}\n')
+
+    report = audit_repository(str(tmp_path))
+
+    assert not report.passed
+    assert sorted(report.secret_findings) == [
+        "client.py: Potential hardcoded token/secret",
+        "config.yml: Potential hardcoded token/secret",
+        "settings.json: Potential hardcoded token/secret",
+    ]
+
+
+def test_audit_ignores_type_annotations_named_like_secrets(tmp_path) -> None:
+    _write_license(tmp_path)
+    (tmp_path / "client.py").write_text(
+        "def connect(token: str, secret: str = 'short') -> None:\n    pass\n"
+    )
+
+    report = audit_repository(str(tmp_path))
+
+    assert report.passed
+    assert report.secret_findings == []
