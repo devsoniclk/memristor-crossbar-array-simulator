@@ -65,6 +65,18 @@ class DifferentialMapping:
         return (g_pos - g_neg) / self.kappa
 
 
+def _check_bits(name: str, bits: int | None) -> int | None:
+    """Return a converter resolution unchanged, or raise if it is not a whole number >= 1."""
+    if bits is None:
+        return None
+    whole = isinstance(bits, (int, np.integer)) or (
+        isinstance(bits, (float, np.floating)) and float(bits).is_integer()
+    )
+    if isinstance(bits, bool) or not whole or bits < 1:
+        raise ValueError(f"{name} must be a whole number of bits >= 1 or None, got {bits!r}")
+    return int(bits)
+
+
 class AnalogMVMEngine:
     """End-to-end hardware-aware analog MVM simulator with DAC/ADC and parasitics."""
 
@@ -82,8 +94,10 @@ class AnalogMVMEngine:
         self.solver = solver if solver is not None else KirchhoffNodalSolver()
         self.mapping = mapping if mapping is not None else DifferentialMapping()
         self.v_read = float(v_read)
-        self.dac_bits = dac_bits
-        self.adc_bits = adc_bits
+        if not (np.isfinite(self.v_read) and self.v_read > 0.0):
+            raise ValueError(f"v_read must be a positive voltage, got {v_read}")
+        self.dac_bits = _check_bits("dac_bits", dac_bits)
+        self.adc_bits = _check_bits("adc_bits", adc_bits)
         self.temperature = float(temperature_kelvin)
         self.bandwidth = float(bandwidth_hz)
         self.enable_noise = enable_noise
