@@ -1,6 +1,7 @@
 """Tests for hardware-aware analog Matrix-Vector Multiplication (MVM) engine."""
 
 import numpy as np
+import pytest
 
 from memristor_crossbar.mvm import AnalogMVMEngine, DifferentialMapping
 from memristor_crossbar.solver import KirchhoffNodalSolver
@@ -71,3 +72,20 @@ def test_thermal_noise_injection() -> None:
 
     # Repeated runs with thermal noise must not be bitwise identical
     assert not np.array_equal(y_1, y_2)
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"g_on": 1e-6, "g_off": 1e-6},  # zero window: kappa = 0 gives NaN outputs
+        {"g_on": 1e-6, "g_off": 1e-4},  # LRS below HRS
+        {"g_on": 1e-4, "g_off": 0.0},
+        {"g_on": 1e-4, "g_off": -1e-6},  # negative conductance
+        {"w_max": 0.0},
+        {"w_max": -1.0},
+        {"g_on": float("nan")},
+    ],
+)
+def test_differential_mapping_rejects_nonphysical_ranges(kwargs: dict) -> None:
+    with pytest.raises(ValueError):
+        DifferentialMapping(**kwargs)

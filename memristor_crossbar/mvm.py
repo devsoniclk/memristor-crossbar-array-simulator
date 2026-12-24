@@ -33,7 +33,13 @@ class DifferentialMapping:
     ) -> None:
         self.g_on = float(g_on)
         self.g_off = float(g_off)
-        self.w_max = float(max(w_max, 1e-6))
+        self.w_max = float(w_max)
+        if not (np.isfinite(self.g_off) and self.g_off > 0.0):
+            raise ValueError(f"g_off must be a positive conductance, got {g_off}")
+        if not (np.isfinite(self.g_on) and self.g_on > self.g_off):
+            raise ValueError(f"g_on ({g_on}) must be greater than g_off ({g_off})")
+        if not (np.isfinite(self.w_max) and self.w_max > 0.0):
+            raise ValueError(f"w_max must be positive, got {w_max}")
         self.kappa = (self.g_on - self.g_off) / self.w_max
 
     def map_weights(self, weights: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
