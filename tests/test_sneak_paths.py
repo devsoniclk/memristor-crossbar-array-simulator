@@ -1,5 +1,7 @@
 """Tests for sneak-path leakage and read margin analysis."""
 
+import pytest
+
 from memristor_crossbar.selectors import (
     NonLinearSelector,
     OhmicSelector,
@@ -65,3 +67,17 @@ def test_sweep_array_limits() -> None:
     assert len(results) == 2
     assert results[0]["size"] == 4
     assert results[1]["size"] == 8
+
+
+@pytest.mark.parametrize(("row", "col"), [(-1, 0), (0, -1), (4, 0), (0, 4)])
+def test_sneak_path_rejects_out_of_range_target(row: int, col: int) -> None:
+    # A negative index used to analyze the far edge while reporting the index given.
+    analyzer = SneakPathAnalyzer()
+    with pytest.raises(IndexError):
+        analyzer.analyze_crosspoint(m=4, n=4, target_row=row, target_col=col)
+
+
+def test_sneak_path_rejects_empty_array() -> None:
+    analyzer = SneakPathAnalyzer()
+    with pytest.raises(ValueError, match="dimensions must be positive"):
+        analyzer.analyze_crosspoint(m=0, n=0, target_row=0, target_col=0)
