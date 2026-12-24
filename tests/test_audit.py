@@ -71,3 +71,32 @@ def test_audit_reports_value_error_from_parser(tmp_path, monkeypatch) -> None:
 
     assert report.syntax_errors == ["nul.py: source code string cannot contain null bytes"]
     assert not report.passed
+
+
+def test_audit_scans_dot_directories_such_as_github_workflows(tmp_path) -> None:
+    _write_license(tmp_path)
+    workflows = tmp_path / ".github" / "workflows"
+    workflows.mkdir(parents=True)
+    (workflows / "deploy.yml").write_text(
+        "jobs:\n  deploy:\n    steps:\n      - run: export API_KEY='" + "A" * 24 + "'\n"
+    )
+
+    report = audit_repository(str(tmp_path))
+
+    assert not report.passed
+    assert report.secret_findings == [
+        os.path.join(".github", "workflows", "deploy.yml") + ": Potential hardcoded token/secret"
+    ]
+
+
+def test_audit_still_skips_version_control_and_tool_directories(tmp_path) -> None:
+    _write_license(tmp_path)
+    secret_line = "api_key = '" + "A" * 24 + "'\n"
+    for name in (".git", ".venv", ".tox", ".mypy_cache", "__pycache__"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "leaky.py").write_text(secret_line)
+
+    report = audit_repository(str(tmp_path))
+
+    assert report.passed
+    assert report.scanned_files == 0
