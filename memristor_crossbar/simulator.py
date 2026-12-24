@@ -182,10 +182,22 @@ class CrossbarArray:
         sigma_c2c: float = 0.02,
         seed: int | None = None,
     ) -> np.ndarray:
-        """Apply stochastic spatial D2D and temporal C2C variations to devices."""
+        """Apply stochastic spatial D2D and temporal C2C variations to devices.
+
+        The D2D and C2C draws come from independent random streams derived from
+        ``seed``, so the two sources of variation are uncorrelated while the
+        combined result stays reproducible for a given seed.
+        """
+        d2d_seed: int | None = None
+        c2c_seed: int | None = None
+        if seed is not None:
+            d2d_ss, c2c_ss = np.random.SeedSequence(seed).spawn(2)
+            d2d_seed = int(d2d_ss.generate_state(1)[0])
+            c2c_seed = int(c2c_ss.generate_state(1)[0])
+
         g_mat = self.get_conductance_matrix()
-        g_d2d = apply_d2d_variations(g_mat, sigma_d2d=sigma_d2d, seed=seed)
-        g_c2c = apply_c2c_variations(g_d2d, sigma_c2c=sigma_c2c, seed=seed)
+        g_d2d = apply_d2d_variations(g_mat, sigma_d2d=sigma_d2d, seed=d2d_seed)
+        g_c2c = apply_c2c_variations(g_d2d, sigma_c2c=sigma_c2c, seed=c2c_seed)
 
         for i in range(self.num_rows):
             for j in range(self.num_cols):
