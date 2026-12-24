@@ -148,3 +148,20 @@ def test_cli_sneak_paths_uses_the_requested_selector(monkeypatch, name, selector
 def test_cmd_sneak_paths_rejects_unknown_selector() -> None:
     args = argparse.Namespace(size=4, r_wire=1.0, bias="half", selector="diode")
     assert cmd_sneak_paths(args) == 2
+
+
+def test_cli_audit_pass_lists_notes_instead_of_saying_zero_issues(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    (tmp_path / "LICENSE").write_text("MIT License\nCopyright (c) Someone Else\n")
+    (tmp_path / "ok.py").write_text("x = 1\n")
+    monkeypatch.chdir(tmp_path)
+
+    ret = cmd_audit(argparse.Namespace())
+
+    out = capsys.readouterr().out
+    assert ret == 0
+    assert "Audit PASSED" in out
+    assert "0 issues" not in out
+    assert "1 note" in out
+    assert "LICENSE does not attribute Lakshitha Dananjaya." in out
