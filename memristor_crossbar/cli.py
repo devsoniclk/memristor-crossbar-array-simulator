@@ -139,10 +139,16 @@ def cmd_sneak_paths(args: argparse.Namespace) -> int:
     size = getattr(args, "size", 8)
     r_wire = getattr(args, "r_wire", 1.0)
     bias = getattr(args, "bias", "half")
+    selector_str = getattr(args, "selector", "ohmic").lower()
 
     if bias not in BIAS_SCHEMES:
         console.print(
             f"[red]Unknown bias scheme {bias!r}; choose one of {', '.join(BIAS_SCHEMES)}.[/red]"
+        )
+        return 2
+    if selector_str not in SELECTORS:
+        console.print(
+            f"[red]Unknown selector {selector_str!r}; choose one of {', '.join(SELECTORS)}.[/red]"
         )
         return 2
 
@@ -153,11 +159,13 @@ def cmd_sneak_paths(args: argparse.Namespace) -> int:
         target_row=0,
         target_col=0,
         target_is_hrs=True,
+        selector=SELECTORS[selector_str](),
         bias_scheme=bias,
     )
 
     console.print(
-        f"[green]Sneak Path {size}x{size} ({bias} bias): Sneak Ratio={res.sneak_ratio:.3f}, "
+        f"[green]Sneak Path {size}x{size} ({bias} bias, {selector_str} selector): "
+        f"Sneak Ratio={res.sneak_ratio:.3f}, "
         f"Read Margin={res.read_margin * 1e6:.2f} µA, Readable={res.is_readable}[/green]"
     )
     return 0
@@ -210,6 +218,7 @@ def main() -> None:
     p_sneak.add_argument("--size", type=_positive_int, default=8)
     p_sneak.add_argument("--r-wire", type=_non_negative_float, default=1.0)
     p_sneak.add_argument("--bias", type=str.lower, default="half", choices=BIAS_SCHEMES)
+    p_sneak.add_argument("--selector", type=str.lower, default="ohmic", choices=sorted(SELECTORS))
 
     # audit
     subparsers.add_parser("audit")
