@@ -172,3 +172,91 @@ def test_simulate_rejects_an_empty_pulse_train() -> None:
     server = MemristorCrossbarMCPServer()
     res = server.simulate_memristor_dynamics(model_type="vteam", voltages=[])
     assert res == {"error": "voltages must hold at least one value"}
+
+
+def test_stdio_answers_the_mcp_handshake_and_tool_calls(monkeypatch) -> None:
+    responses = _run_stdio(
+        monkeypatch,
+        json.dumps(
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": "2025-06-18",
+                    "capabilities": {},
+                    "clientInfo": {"name": "test", "version": "0"},
+                },
+            }
+        ),
+        json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}),
+        json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}),
+        json.dumps(
+            {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "tools/call",
+                "params": {
+                    "name": "solve_crossbar_mvm",
+                    "arguments": {"weights": [[0.5, -0.2], [-0.1, 0.8]], "inputs": [1.0, 0.5]},
+                },
+            }
+        ),
+        json.dumps({"jsonrpc": "2.0", "id": 4, "method": "ping"}),
+    )
+    assert [r["id"] for r in responses] == [1, 2, 3, 4]
+
+    init = responses[0]["result"]
+    assert init["protocolVersion"] == "2025-06-18"
+    assert init["capabilities"] == {"tools": {}}
+    assert init["serverInfo"]["name"] == "memristor-crossbar-simulator"
+
+    tools = {tool["name"]: tool for tool in responses[1]["result"]["tools"]}
+    assert set(tools) == {
+        "simulate_memristor_dynamics",
+        "solve_crossbar_mvm",
+        "analyze_sneak_paths",
+        "audit_codebase",
+    }
+    mvm_schema = tools["solve_crossbar_mvm"]["inputSchema"]
+    assert mvm_schema["type"] == "object"
+    assert mvm_schema["required"] == ["weights", "inputs"]
+    assert mvm_schema["properties"]["r_wire"] == {"type": "number", "default": 1.0}
+
+    call = responses[2]["result"]
+    assert call["isError"] is False
+    assert json.loads(call["content"][0]["text"])["dimensions"] == [2, 2]
+
+    assert responses[3]["result"] == {}
+
+
+def test_tools_call_reports_tool_failures_and_bad_requests() -> None:
+    server = MemristorCrossbarMCPServer()
+
+    def call(req_id: int, params: dict) -> dict:
+        return server.handle_request(
+            {"jsonrpc": "2.0", "id": req_id, "method": "tools/call", "params": params}
+        )
+
+    failed = call(1, {"name": "analyze_sneak_paths", "arguments": {"bias_scheme": "quarter"}})
+    assert failed["result"]["isError"] is True
+    assert "quarter" in failed["result"]["content"][0]["text"]
+
+    unknown = call(2, {"name": "format_disk"})
+    bad_args = call(3, {"name": "analyze_sneak_paths", "arguments": {"size": 4}})
+    not_object = call(4, {"name": "analyze_sneak_paths", "arguments": [4]})
+    for resp in (unknown, bad_args, not_object):
+        assert resp["error"]["code"] == -32602
+
+
+def test_stdio_sends_no_reply_to_notifications(monkeypatch) -> None:
+    responses = _run_stdio(
+        monkeypatch,
+        json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}),
+        json.dumps({"jsonrpc": "2.0", "method": "no_such_method"}),
+        json.dumps(
+            {"jsonrpc": "2.0", "method": "analyze_sneak_paths", "params": {"bias_scheme": "x"}}
+        ),
+        json.dumps({"jsonrpc": "2.0", "id": None, "method": "ping"}),
+    )
+    assert responses == [{"jsonrpc": "2.0", "id": None, "result": {}}]

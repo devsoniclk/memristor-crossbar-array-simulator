@@ -10,10 +10,12 @@ import inspect
 import json
 import os
 import sys
-from typing import Any
+from typing import Any, get_type_hints
 
 import numpy as np
+from pydantic import TypeAdapter
 
+from memristor_crossbar import __version__
 from memristor_crossbar.audit import audit_repository
 from memristor_crossbar.devices import (
     LinearIonDriftModel,
@@ -28,6 +30,44 @@ from memristor_crossbar.selectors import (
 )
 from memristor_crossbar.sneak_path import SneakPathAnalyzer
 from memristor_crossbar.solver import KirchhoffNodalSolver
+
+# Model Context Protocol revisions whose initialize handshake and tool calls this
+# server follows. A client asking for one of them gets it back; otherwise the latest.
+SUPPORTED_PROTOCOL_VERSIONS = ("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25")
+PROTOCOL_VERSION = SUPPORTED_PROTOCOL_VERSIONS[-1]
+
+TOOLS = {
+    "simulate_memristor_dynamics": (
+        "Simulate single-device non-linear switching dynamics over a pulse sequence"
+    ),
+    "solve_crossbar_mvm": (
+        "Execute analog Matrix-Vector Multiplication with wire parasitics and quantization"
+    ),
+    "analyze_sneak_paths": (
+        "Evaluate sneak-path current leakage and read margins across a crossbar array"
+    ),
+    "audit_codebase": "Audit source tree for Section 10 security, secrets, and code integrity",
+}
+
+
+def _input_schema(fn: Any) -> dict[str, Any]:
+    """Build a tool's JSON Schema from its signature and type hints."""
+    hints = get_type_hints(fn)
+    properties: dict[str, Any] = {}
+    required: list[str] = []
+    for name, param in inspect.signature(fn).parameters.items():
+        schema = TypeAdapter(hints[name]).json_schema()
+        if param.default is inspect.Parameter.empty:
+            required.append(name)
+        else:
+            schema["default"] = param.default
+        properties[name] = schema
+    return {
+        "type": "object",
+        "properties": properties,
+        "required": required,
+        "additionalProperties": False,
+    }
 
 
 class MemristorCrossbarMCPServer:
@@ -168,6 +208,48 @@ class MemristorCrossbarMCPServer:
             "details": report.details,
         }
 
+    def tools_list(self) -> dict[str, Any]:
+        """Describe every tool with the JSON Schema of its arguments, as MCP clients expect."""
+        return {
+            "tools": [
+                {
+                    "name": name,
+                    "description": description,
+                    "inputSchema": _input_schema(getattr(self, name)),
+                }
+                for name, description in TOOLS.items()
+            ]
+        }
+
+    def call_tool(self, req_id: Any, params: dict[str, Any]) -> dict[str, Any]:
+        """Run an MCP ``tools/call`` request and wrap the result as text content."""
+        name = params.get("name")
+        arguments = params.get("arguments")
+        if arguments is None:
+            arguments = {}
+        if not isinstance(name, str) or name not in TOOLS:
+            return _error_response(req_id, -32602, f"Unknown tool: {name}")
+        if not isinstance(arguments, dict):
+            return _error_response(req_id, -32602, "Tool arguments must be a JSON object")
+        tool = getattr(self, name)
+        try:
+            inspect.signature(tool).bind(**arguments)
+        except TypeError as e:
+            return _error_response(req_id, -32602, f"Invalid arguments for {name}: {e}")
+
+        # A tool that runs and fails is reported in the result with isError, so the
+        # calling model sees the message; protocol errors are kept for requests that
+        # never reached the tool.
+        try:
+            text = json.dumps(tool(**arguments), allow_nan=False)
+        except Exception as e:  # noqa: BLE001
+            return _result_response(
+                req_id, {"content": [{"type": "text", "text": str(e)}], "isError": True}
+            )
+        return _result_response(
+            req_id, {"content": [{"type": "text", "text": text}], "isError": False}
+        )
+
     def handle_request(self, req: dict[str, Any]) -> dict[str, Any]:
         """Dispatch JSON-RPC 2.0 request."""
         req_id = req.get("id")
@@ -178,44 +260,37 @@ class MemristorCrossbarMCPServer:
         if not isinstance(params, dict):
             return _error_response(req_id, -32602, "Invalid params: expected a JSON object")
 
-        tools = {
-            "simulate_memristor_dynamics": self.simulate_memristor_dynamics,
-            "solve_crossbar_mvm": self.solve_crossbar_mvm,
-            "analyze_sneak_paths": self.analyze_sneak_paths,
-            "audit_codebase": self.audit_codebase,
-        }
-        if method in tools:
-            tool = tools[method]
+        if method == "initialize":
+            requested = params.get("protocolVersion")
+            version = requested if requested in SUPPORTED_PROTOCOL_VERSIONS else PROTOCOL_VERSION
+            return _result_response(
+                req_id,
+                {
+                    "protocolVersion": version,
+                    "capabilities": {"tools": {}},
+                    "serverInfo": {"name": "memristor-crossbar-simulator", "version": __version__},
+                },
+            )
+        if method == "ping":
+            return _result_response(req_id, {})
+        if method == "tools/list":
+            return _result_response(req_id, self.tools_list())
+        if method == "tools/call":
+            return self.call_tool(req_id, params)
+        # The tools can also be called directly by name with their arguments as params.
+        if method in TOOLS:
+            tool = getattr(self, method)
             try:
                 inspect.signature(tool).bind(**params)
             except TypeError as e:
                 return _error_response(req_id, -32602, f"Invalid params: {e}")
-            res = tool(**params)
-        elif method == "tools/list":
-            res = {
-                "tools": [
-                    {
-                        "name": "simulate_memristor_dynamics",
-                        "description": "Simulate single-device non-linear switching dynamics over a pulse sequence",
-                    },
-                    {
-                        "name": "solve_crossbar_mvm",
-                        "description": "Execute analog Matrix-Vector Multiplication with wire parasitics and quantization",
-                    },
-                    {
-                        "name": "analyze_sneak_paths",
-                        "description": "Evaluate sneak-path current leakage and read margins across a crossbar array",
-                    },
-                    {
-                        "name": "audit_codebase",
-                        "description": "Audit source tree for Section 10 security, secrets, and code integrity",
-                    },
-                ]
-            }
-        else:
-            return _error_response(req_id, -32601, f"Method {method} not found")
+            return _result_response(req_id, tool(**params))
+        return _error_response(req_id, -32601, f"Method {method} not found")
 
-        return {"jsonrpc": "2.0", "id": req_id, "result": res}
+
+def _result_response(req_id: Any, result: Any) -> dict[str, Any]:
+    """Build a JSON-RPC 2.0 success response for the request with ``req_id``."""
+    return {"jsonrpc": "2.0", "id": req_id, "result": result}
 
 
 def _error_response(req_id: Any, code: int, message: str) -> dict[str, Any]:
@@ -228,8 +303,12 @@ def _reject_constant(name: str) -> Any:
     raise ValueError(f"{name} is not valid JSON")
 
 
-def _handle_line(server: MemristorCrossbarMCPServer, line: str) -> dict[str, Any]:
-    """Parse one JSON-RPC request line and return the response to send back."""
+def _handle_line(server: MemristorCrossbarMCPServer, line: str) -> dict[str, Any] | None:
+    """Parse one JSON-RPC request line and return the response to send back.
+
+    Returns ``None`` for a notification (a request without an ``id``), which
+    JSON-RPC 2.0 forbids answering.
+    """
     try:
         req = json.loads(line, parse_constant=_reject_constant)
     except ValueError as e:
@@ -238,9 +317,10 @@ def _handle_line(server: MemristorCrossbarMCPServer, line: str) -> dict[str, Any
         return _error_response(None, -32600, "Invalid Request: expected a JSON object")
 
     try:
-        return server.handle_request(req)
+        resp = server.handle_request(req)
     except Exception as e:  # noqa: BLE001
-        return _error_response(req.get("id"), -32603, str(e))
+        resp = _error_response(req.get("id"), -32603, str(e))
+    return resp if "id" in req else None
 
 
 _default_server = MemristorCrossbarMCPServer()
@@ -300,6 +380,8 @@ def run_stdio_server() -> None:
         if not line:
             continue
         resp = _handle_line(server, line)
+        if resp is None:
+            continue
         try:
             payload = json.dumps(resp, allow_nan=False)
         except (TypeError, ValueError) as e:
