@@ -175,9 +175,18 @@ def cmd_audit(args: argparse.Namespace) -> int:
     """Run autonomous codebase security and integrity audit."""
     report = audit_repository(".")
     if report.passed:
+        if not report.issues:
+            console.print(
+                f"[green]Audit PASSED ({report.scanned_files} files scanned, 0 issues).[/green]"
+            )
+            return 0
+        notes = len(report.issues)
         console.print(
-            f"[green]Audit PASSED ({report.scanned_files} files scanned, 0 issues).[/green]"
+            f"[green]Audit PASSED ({report.scanned_files} files scanned, "
+            f"{notes} note{'' if notes == 1 else 's'}).[/green]"
         )
+        for note in report.issues:
+            console.print(f"  {escape(note)}")
         return 0
     else:
         console.print(
