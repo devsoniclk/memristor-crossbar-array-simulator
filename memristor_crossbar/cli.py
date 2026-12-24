@@ -7,6 +7,7 @@ import sys
 
 import numpy as np
 from rich.console import Console
+from rich.markup import escape
 
 from memristor_crossbar.audit import audit_repository
 from memristor_crossbar.devices import LinearIonDriftModel, StanfordPKUModel, VTEAMModel
@@ -175,6 +176,8 @@ def cmd_audit(args: argparse.Namespace) -> int:
             f"[red]Audit FAILED: {len(report.syntax_errors)} syntax errors, "
             f"{len(report.secret_findings)} secret findings.[/red]"
         )
+        for finding in [*report.syntax_errors, *report.secret_findings, *report.issues]:
+            console.print(f"  {escape(finding)}")
         return 1
 
 
