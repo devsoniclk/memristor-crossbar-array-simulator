@@ -78,12 +78,16 @@ def audit_repository(target_path: str = ".") -> AuditReport:
                 try:
                     with open(fpath, "r", encoding="utf-8", errors="ignore") as f:
                         code = f.read()
+                except (OSError, UnicodeDecodeError) as e:
+                    # Nothing was read, so there is nothing to parse or scan.
+                    syntax_errors.append(f"{rel_path}: {e}")
+                    continue
+
+                try:
                     # Syntax validation via AST
                     ast.parse(code, filename=rel_path)
                 except SyntaxError as e:
                     syntax_errors.append(f"{rel_path}:{e.lineno}: {e.msg}")
-                except (OSError, UnicodeDecodeError) as e:
-                    syntax_errors.append(f"{rel_path}: {e}")
 
                 # Secret scanning
                 for pattern, desc in SECRET_PATTERNS:

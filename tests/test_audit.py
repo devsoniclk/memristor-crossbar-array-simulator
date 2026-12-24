@@ -12,3 +12,32 @@ def test_audit_current_repo() -> None:
     assert report.scanned_files > 0
     assert len(report.syntax_errors) == 0
     assert len(report.secret_findings) == 0
+
+
+def _write_license(root) -> None:
+    (root / "LICENSE").write_text("MIT License\nCopyright (c) Lakshitha Dananjaya\n")
+
+
+def test_audit_reports_unreadable_file_without_crashing(tmp_path) -> None:
+    _write_license(tmp_path)
+    (tmp_path / "broken.py").symlink_to(tmp_path / "missing.py")
+
+    report = audit_repository(str(tmp_path))
+
+    assert not report.passed
+    assert len(report.syntax_errors) == 1
+    assert report.syntax_errors[0].startswith("broken.py: ")
+    assert report.secret_findings == []
+
+
+def test_audit_does_not_credit_previous_file_secret_to_unreadable_file(tmp_path) -> None:
+    _write_license(tmp_path)
+    secret_line = "api_key = '" + "A" * 24 + "'\n"
+    (tmp_path / "leaky.py").write_text(secret_line)
+    (tmp_path / "pkg").mkdir()
+    (tmp_path / "pkg" / "broken.py").symlink_to(tmp_path / "pkg" / "missing.py")
+
+    report = audit_repository(str(tmp_path))
+
+    assert report.secret_findings == ["leaky.py: Potential hardcoded token/secret"]
+    assert [e.split(":")[0] for e in report.syntax_errors] == [os.path.join("pkg", "broken.py")]
