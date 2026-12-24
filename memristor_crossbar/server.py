@@ -221,11 +221,16 @@ def _error_response(req_id: Any, code: int, message: str) -> dict[str, Any]:
     return {"jsonrpc": "2.0", "id": req_id, "error": {"code": code, "message": message}}
 
 
+def _reject_constant(name: str) -> Any:
+    """Refuse NaN and Infinity, which Python's json accepts but JSON does not allow."""
+    raise ValueError(f"{name} is not valid JSON")
+
+
 def _handle_line(server: MemristorCrossbarMCPServer, line: str) -> dict[str, Any]:
     """Parse one JSON-RPC request line and return the response to send back."""
     try:
-        req = json.loads(line)
-    except json.JSONDecodeError as e:
+        req = json.loads(line, parse_constant=_reject_constant)
+    except ValueError as e:
         return _error_response(None, -32700, f"Parse error: {e}")
     if not isinstance(req, dict):
         return _error_response(None, -32600, "Invalid Request: expected a JSON object")
@@ -294,7 +299,7 @@ def run_stdio_server() -> None:
             continue
         resp = _handle_line(server, line)
         try:
-            payload = json.dumps(resp)
+            payload = json.dumps(resp, allow_nan=False)
         except (TypeError, ValueError) as e:
             payload = json.dumps(
                 _error_response(resp.get("id"), -32603, f"Result is not JSON serialisable: {e}")
