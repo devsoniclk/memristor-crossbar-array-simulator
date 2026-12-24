@@ -100,3 +100,28 @@ def test_audit_still_skips_version_control_and_tool_directories(tmp_path) -> Non
 
     assert report.passed
     assert report.scanned_files == 0
+
+
+def test_audit_scans_json_cfg_ini_and_env_files(tmp_path) -> None:
+    _write_license(tmp_path)
+    key_block = "-----BEGIN " + "PRIVATE KEY-----"
+    secret_line = "api_key = '" + "A" * 24 + "'\n"
+    (tmp_path / "service-account.json").write_text('{"private_key": "' + key_block + '"}\n')
+    (tmp_path / "setup.cfg").write_text("[upload]\n" + secret_line)
+    (tmp_path / "deploy.ini").write_text("[server]\n" + secret_line)
+    (tmp_path / ".env").write_text(secret_line)
+    (tmp_path / ".env.local").write_text(secret_line)
+    (tmp_path / "prod.env").write_text(secret_line)
+
+    report = audit_repository(str(tmp_path))
+
+    assert not report.passed
+    assert report.scanned_files == 6
+    assert sorted(report.secret_findings) == [
+        ".env.local: Potential hardcoded token/secret",
+        ".env: Potential hardcoded token/secret",
+        "deploy.ini: Potential hardcoded token/secret",
+        "prod.env: Potential hardcoded token/secret",
+        "service-account.json: Private key block detected",
+        "setup.cfg: Potential hardcoded token/secret",
+    ]
