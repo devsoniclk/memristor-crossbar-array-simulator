@@ -169,7 +169,11 @@ class MemristorCrossbarMCPServer:
         """Dispatch JSON-RPC 2.0 request."""
         req_id = req.get("id")
         method = req.get("method", "")
-        params = req.get("params", {})
+        params = req.get("params")
+        if params is None:
+            params = {}
+        if not isinstance(params, dict):
+            return _error_response(req_id, -32602, "Invalid params: expected a JSON object")
 
         if method == "simulate_memristor_dynamics":
             res = self.simulate_memristor_dynamics(**params)
@@ -201,13 +205,29 @@ class MemristorCrossbarMCPServer:
                 ]
             }
         else:
-            return {
-                "jsonrpc": "2.0",
-                "id": req_id,
-                "error": {"code": -32601, "message": f"Method {method} not found"},
-            }
+            return _error_response(req_id, -32601, f"Method {method} not found")
 
         return {"jsonrpc": "2.0", "id": req_id, "result": res}
+
+
+def _error_response(req_id: Any, code: int, message: str) -> dict[str, Any]:
+    """Build a JSON-RPC 2.0 error response for the request with ``req_id``."""
+    return {"jsonrpc": "2.0", "id": req_id, "error": {"code": code, "message": message}}
+
+
+def _handle_line(server: MemristorCrossbarMCPServer, line: str) -> dict[str, Any]:
+    """Parse one JSON-RPC request line and return the response to send back."""
+    try:
+        req = json.loads(line)
+    except json.JSONDecodeError as e:
+        return _error_response(None, -32700, f"Parse error: {e}")
+    if not isinstance(req, dict):
+        return _error_response(None, -32600, "Invalid Request: expected a JSON object")
+
+    try:
+        return server.handle_request(req)
+    except Exception as e:  # noqa: BLE001
+        return _error_response(req.get("id"), -32603, str(e))
 
 
 _default_server = MemristorCrossbarMCPServer()
@@ -266,15 +286,15 @@ def run_stdio_server() -> None:
         line = line.strip()
         if not line:
             continue
+        resp = _handle_line(server, line)
         try:
-            req = json.loads(line)
-            resp = server.handle_request(req)
-            sys.stdout.write(json.dumps(resp) + "\n")
-            sys.stdout.flush()
-        except Exception as e:  # noqa: BLE001  # noqa: BLE001
-            err_resp = {"jsonrpc": "2.0", "error": {"code": -32603, "message": str(e)}}
-            sys.stdout.write(json.dumps(err_resp) + "\n")
-            sys.stdout.flush()
+            payload = json.dumps(resp)
+        except (TypeError, ValueError) as e:
+            payload = json.dumps(
+                _error_response(resp.get("id"), -32603, f"Result is not JSON serialisable: {e}")
+            )
+        sys.stdout.write(payload + "\n")
+        sys.stdout.flush()
 
 
 if __name__ == "__main__":
