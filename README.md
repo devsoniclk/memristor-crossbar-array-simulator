@@ -132,8 +132,8 @@ memristor-sim simulate --model vteam --steps 100 --amplitude 1.2
 # Run analog Matrix-Vector Multiplication with line parasitics
 memristor-sim mvm --rows 16 --cols 16 --r-wire 1.5 --dac-bits 8 --adc-bits 8
 
-# Evaluate sneak-path leakage across 1R vs 1S1R vs 1T1R
-memristor-sim sneak-paths --size 16 --r-wire 1.0 --bias half
+# Evaluate sneak-path leakage for 1R (ohmic), 1S1R (nonlinear) or 1T1R (transistor)
+memristor-sim sneak-paths --size 16 --r-wire 1.0 --bias half --selector nonlinear
 
 # Run Section 10 security and code integrity audit
 memristor-sim audit

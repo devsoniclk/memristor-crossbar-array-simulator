@@ -121,3 +121,30 @@ def test_cli_audit_failure_lists_the_findings(tmp_path, monkeypatch, capsys) -> 
     assert "broken.py:1:" in out
     assert "leaky.py: Potential hardcoded token/secret" in out
     assert "Missing LICENSE file." in out
+
+
+@pytest.mark.parametrize(
+    ("name", "selector_cls"),
+    [
+        ("ohmic", "OhmicSelector"),
+        ("nonlinear", "NonLinearSelector"),
+        ("transistor", "TransistorSelector"),
+    ],
+)
+def test_cli_sneak_paths_uses_the_requested_selector(monkeypatch, name, selector_cls) -> None:
+    used: list[str] = []
+    original = cli.SneakPathAnalyzer.analyze_crosspoint
+
+    def spy(self, *args, **kwargs):
+        used.append(type(kwargs["selector"]).__name__)
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(cli.SneakPathAnalyzer, "analyze_crosspoint", spy)
+
+    assert _run_main(monkeypatch, "sneak-paths", "--size", "4", "--selector", name) == 0
+    assert used == [selector_cls]
+
+
+def test_cmd_sneak_paths_rejects_unknown_selector() -> None:
+    args = argparse.Namespace(size=4, r_wire=1.0, bias="half", selector="diode")
+    assert cmd_sneak_paths(args) == 2
