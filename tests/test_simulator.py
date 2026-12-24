@@ -39,3 +39,25 @@ def test_crossbar_mvm_execution() -> None:
     y_est, metrics = array.compute_mvm(w, x)
     assert y_est.shape == (4,)
     assert metrics.pearson_r > 0.8
+
+
+def test_crossbar_variations_d2d_and_c2c_are_independent() -> None:
+    # With a fixed seed, the D2D and C2C draws must not reuse the same random numbers.
+    base = CrossbarArray(num_rows=20, num_cols=20).conductances
+
+    d2d_only = CrossbarArray(num_rows=20, num_cols=20)
+    g_d2d = d2d_only.apply_variations(sigma_d2d=0.02, sigma_c2c=0.0, seed=7)
+
+    c2c_only = CrossbarArray(num_rows=20, num_cols=20)
+    g_c2c = c2c_only.apply_variations(sigma_d2d=0.0, sigma_c2c=0.02, seed=7)
+
+    d2d_noise = np.log(g_d2d / base).ravel()
+    c2c_noise = (g_c2c / base - 1.0).ravel()
+    corr = np.corrcoef(d2d_noise, c2c_noise)[0, 1]
+    assert abs(corr) < 0.3
+
+
+def test_crossbar_variations_reproducible_with_seed() -> None:
+    first = CrossbarArray(num_rows=4, num_cols=4).apply_variations(seed=11)
+    second = CrossbarArray(num_rows=4, num_cols=4).apply_variations(seed=11)
+    np.testing.assert_array_equal(first, second)
