@@ -89,3 +89,28 @@ def test_thermal_noise_injection() -> None:
 def test_differential_mapping_rejects_nonphysical_ranges(kwargs: dict) -> None:
     with pytest.raises(ValueError):
         DifferentialMapping(**kwargs)
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"dac_bits": 0},  # zero levels: every input became NaN
+        {"adc_bits": 0},
+        {"dac_bits": -1},  # negative levels: every input became zero
+        {"adc_bits": 2.5},
+        {"v_read": 0.0},  # division by v_read gave NaN outputs
+        {"v_read": -0.2},  # negative full scale silently disabled the ADC
+        {"v_read": float("nan")},
+    ],
+)
+def test_mvm_engine_rejects_invalid_converter_settings(kwargs: dict) -> None:
+    with pytest.raises(ValueError):
+        AnalogMVMEngine(**kwargs)
+
+
+def test_mvm_engine_accepts_whole_number_bits() -> None:
+    # JSON clients may send 8.0; numpy callers may pass np.int64.
+    engine = AnalogMVMEngine(dac_bits=np.int64(4), adc_bits=8.0)
+    assert engine.dac_bits == 4
+    assert engine.adc_bits == 8
+    assert AnalogMVMEngine(dac_bits=None, adc_bits=None).dac_bits is None
