@@ -166,3 +166,9 @@ def test_stdio_keeps_nan_and_infinity_out_of_the_protocol(monkeypatch) -> None:
     assert responses[1]["id"] == 2
     assert responses[1]["error"]["code"] == -32603
     assert "not JSON serialisable" in responses[1]["error"]["message"]
+
+
+def test_simulate_rejects_an_empty_pulse_train() -> None:
+    server = MemristorCrossbarMCPServer()
+    res = server.simulate_memristor_dynamics(model_type="vteam", voltages=[])
+    assert res == {"error": "voltages must hold at least one value"}

@@ -101,3 +101,23 @@ def test_stanford_pku_kinetics() -> None:
     gap_after_set = dev.gap
     _curr, _state = dev.step(voltage=-1.2, dt=1e-4)
     assert dev.gap > gap_after_set
+
+
+@pytest.mark.parametrize("model", [LinearIonDriftModel, VTEAMModel, StanfordPKUModel])
+@pytest.mark.parametrize("dt", [0.0, -1e-4, float("nan"), float("inf")])
+def test_pulse_train_rejects_invalid_time_steps(model, dt: float) -> None:
+    dev = model()
+    with pytest.raises(ValueError, match="dt must be a finite time step > 0"):
+        dev.simulate_pulse_train(np.array([0.5, 1.0]), dt=dt)
+
+
+@pytest.mark.parametrize("voltages", [[0.5, float("nan")], [float("inf")], [[0.5, 1.0]]])
+def test_pulse_train_rejects_non_finite_or_non_vector_voltages(voltages) -> None:
+    dev = VTEAMModel()
+    with pytest.raises(ValueError, match="voltages must be"):
+        dev.simulate_pulse_train(voltages, dt=1e-4)
+
+
+def test_pulse_train_accepts_plain_lists() -> None:
+    currents, resistances, states = VTEAMModel().simulate_pulse_train([0.0, 1.0], dt=1e-4)
+    assert currents.shape == resistances.shape == states.shape == (2,)
