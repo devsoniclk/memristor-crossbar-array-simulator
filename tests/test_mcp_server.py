@@ -83,7 +83,7 @@ def test_stdio_error_responses_keep_the_request_id(monkeypatch) -> None:
     assert [r["id"] for r in responses] == [7, "b", 9]
     assert responses[0]["error"]["code"] == -32603
     assert "quarter" in responses[0]["error"]["message"]
-    assert responses[1]["error"]["code"] == -32603
+    assert responses[1]["error"]["code"] == -32602
     assert "tools" in responses[2]["result"]
 
 
@@ -106,3 +106,27 @@ def test_stdio_reports_parse_and_request_errors(monkeypatch) -> None:
     assert responses[2]["error"]["code"] == -32602
     assert responses[3]["id"] == 4
     assert "tools" in responses[3]["result"]
+
+
+def test_wrong_tool_arguments_are_invalid_params() -> None:
+    server = MemristorCrossbarMCPServer()
+    unknown = server.handle_request(
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "analyze_sneak_paths",
+            "params": {"array_size": 4, "size": 8},
+        }
+    )
+    missing = server.handle_request(
+        {"jsonrpc": "2.0", "id": 2, "method": "solve_crossbar_mvm", "params": {"inputs": [1.0]}}
+    )
+    stray = server.handle_request(
+        {"jsonrpc": "2.0", "id": 3, "method": "audit_codebase", "params": {"path": "."}}
+    )
+
+    for resp, word in ((unknown, "size"), (missing, "weights"), (stray, "path")):
+        assert resp["error"]["code"] == -32602
+        assert resp["error"]["message"].startswith("Invalid params: ")
+        assert word in resp["error"]["message"]
+    assert [r["id"] for r in (unknown, missing, stray)] == [1, 2, 3]
